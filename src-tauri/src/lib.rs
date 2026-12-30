@@ -255,9 +255,22 @@ fn generate_mod_cmd(app: AppHandle, req: GenerateModRequest) -> Result<GenerateM
     mod_gen::generate_single_mod(&paths.cache_dir, &paths.exports_dir, dmm_dir, &req)
 }
 
+fn normalize_folder_path(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.len() == 2
+        && trimmed.as_bytes()[0].is_ascii_alphabetic()
+        && trimmed.as_bytes()[1] == b':'
+    {
+        format!("{trimmed}\\")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 #[tauri::command]
 fn open_folder_cmd(path: String) -> Result<(), String> {
-    let p = Path::new(path.trim());
+    let normalized = normalize_folder_path(&path);
+    let p = Path::new(&normalized);
     if !p.exists() {
         fs::create_dir_all(p)
             .map_err(|e| format!("Failed to create folder {}: {e}", p.display()))?;
@@ -293,4 +306,17 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brawler Kliff Body Studio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_folder_path;
+
+    #[test]
+    fn test_normalize_folder_path_preserves_windows_drive_root() {
+        assert_eq!(normalize_folder_path("C:"), "C:\\");
+        assert_eq!(normalize_folder_path(" e: "), "e:\\");
+        assert_eq!(normalize_folder_path("D:\\Mods"), "D:\\Mods");
+        assert_eq!(normalize_folder_path("C:\\"), "C:\\");
+    }
 }
