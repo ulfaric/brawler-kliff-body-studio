@@ -26,7 +26,7 @@ Lookup reference for the shared VeilNet skills. All paths are relative to the re
 | tauri bridge & app | `src-tauri/src/lib.rs`, `src-tauri/src/main.rs`, `src-tauri/build.rs`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` | `cargo test --manifest-path src-tauri/Cargo.toml` |
 | desktop UI & WebGL2 | `frontend/index.html`, `src-tauri/icons/icon.ico` | Chromium/Playwright visual + console check (`.agents/project/ui/README.md`) |
 | parity integration | `src-tauri/tests/parity.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --test parity -- --nocapture` |
-| skills & pack | `AGENTS.md`, `CLAUDE.md`, `.agents/project/context.md`, `.agents/project/reference.md`, `.agents/project/hazards.md`, `.agents/project/release.md`, `.agents/project/ui/README.md`, `scripts/check-pack.ps1`, `scripts/check.ps1` | `powershell -ExecutionPolicy Bypass -File scripts/check-pack.ps1` |
+| skills & pack | `AGENTS.md`, `CLAUDE.md`, `.agents/project/context.md`, `.agents/project/reference.md`, `.agents/project/hazards.md`, `.agents/project/release.md`, `.agents/project/ui/README.md`, `scripts/check-pack.ps1`, `scripts/check-frontend.mjs`, `scripts/check.ps1` | `powershell -ExecutionPolicy Bypass -File scripts/check-pack.ps1` |
 
 ## Commands
 
@@ -38,7 +38,7 @@ Every local utility check run before a push:
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-Runs all 6 steps: `scripts/check-pack.ps1` (1/6), zero-asset and zero-hardcoded-path source scans (2/6), offline frontend `node --check`, IPC-parity against `generate_handler!`, and banned-pattern scan (`alert`/`confirm`/`prompt`/`muskan`/`muscan`) (3/6), `cargo fmt --manifest-path src-tauri/Cargo.toml --check` (4/6), `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` (5/6), and `cargo test --manifest-path src-tauri/Cargo.toml` (6/6).
+Runs all 6 steps: `scripts/check-pack.ps1` (1/6), zero-asset and zero-hardcoded-path source scans (2/6), `scripts/check-frontend.mjs` (`--self-test`, `node --check`, tokenizing IPC-parity against `generate_handler!`, global/inline dialog & Muskan bans) (3/6), `cargo fmt --manifest-path src-tauri/Cargo.toml --check` (4/6), `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` (5/6), and `cargo test --manifest-path src-tauri/Cargo.toml` (6/6).
 
 ### vulncheck
 

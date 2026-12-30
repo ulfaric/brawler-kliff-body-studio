@@ -38,87 +38,11 @@ if ($hardcodedHits) {
 Write-Host "zero-asset & portability: OK" -ForegroundColor Green
 
 Write-Host "==> 3/6 Frontend IPC-parity & safety check" -ForegroundColor Cyan
-$indexHtml = Join-Path $repoRoot "frontend\index.html"
-$libRs = Join-Path $repoRoot "src-tauri\src\lib.rs"
-$htmlRaw = Get-Content -Raw -Encoding UTF8 -Path $indexHtml
-$scriptMatches = [regex]::Matches($htmlRaw, '(?is)<script\b[^>]*>(.*?)</script>')
-if ($scriptMatches.Count -eq 0) {
-    Write-Host "Could not find inline <script> block in frontend/index.html" -ForegroundColor Red
-    exit 1
-}
-
-$jsStripPattern = '''(?:\\.|[^''\\])*''|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|//[^\r\n]*|/\*[\s\S]*?\*/'
-$feCmds = [System.Collections.Generic.HashSet[string]]::new()
-$callHits = @()
-$scriptIdx = 0
-foreach ($sm in $scriptMatches) {
-    $scriptIdx++
-    $jsCode = $sm.Groups[1].Value
-    $tmpJs = Join-Path ([System.IO.Path]::GetTempPath()) ("bk_studio_fe_check_" + [guid]::NewGuid().ToString("N") + ".js")
-    try {
-        [System.IO.File]::WriteAllText($tmpJs, $jsCode, (New-Object System.Text.UTF8Encoding($false)))
-        node --check $tmpJs
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    } finally {
-        if (Test-Path $tmpJs) { Remove-Item -Force $tmpJs -ErrorAction SilentlyContinue }
-    }
-
-    $jsNoComments = [regex]::Replace($jsCode, $jsStripPattern, {
-        param($m)
-        $v = $m.Value
-        if ($v.StartsWith("'") -or $v.StartsWith('"') -or $v.StartsWith('`')) {
-            return $v
-        }
-        return " "
-    })
-
-    foreach ($im in [regex]::Matches($jsNoComments, '(?<![.\w$])invoke\s*\(\s*([''"`])([A-Za-z0-9_]+)\1')) {
-        [void]$feCmds.Add($im.Groups[2].Value)
-    }
-
-    $jsNoCommentsNoStrings = [regex]::Replace($jsNoComments, '''(?:\\.|[^''\\])*''|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`', '""')
-    foreach ($bm in [regex]::Matches($jsNoCommentsNoStrings, '(?<!\.)\b(?:alert|confirm|prompt)\s*(?:\?\.)?\s*\(')) {
-        $callHits += "script#$scriptIdx`: $($bm.Value.Trim())"
-    }
-}
-
-$libRaw = Get-Content -Raw -Encoding UTF8 -Path $libRs
-$handlerMatch = [regex]::Match($libRaw, '(?s)generate_handler!\[(.*?)\]')
-if (-not $handlerMatch.Success) {
-    Write-Host "Could not find generate_handler![...] in src-tauri/src/lib.rs" -ForegroundColor Red
-    exit 1
-}
-$handlerBody = [regex]::Replace($handlerMatch.Groups[1].Value, '//[^\r\n]*|/\*[\s\S]*?\*/', ' ')
-$beCmds = [System.Collections.Generic.HashSet[string]]::new()
-foreach ($part in $handlerBody -split ',') {
-    $entry = $part.Trim()
-    if (-not $entry) { continue }
-    $leaf = ($entry -split '::')[-1].Trim()
-    if ($leaf -match '^[A-Za-z_][A-Za-z0-9_]*$') {
-        [void]$beCmds.Add($leaf)
-    }
-}
-$missingInBe = @($feCmds | Where-Object { -not $beCmds.Contains($_) } | Sort-Object)
-$missingInFe = @($beCmds | Where-Object { -not $feCmds.Contains($_) } | Sort-Object)
-if ($missingInBe.Count -gt 0 -or $missingInFe.Count -gt 0) {
-    Write-Host "Frontend/backend IPC command mismatch:" -ForegroundColor Red
-    if ($missingInBe.Count -gt 0) { Write-Host "  Missing in lib.rs: $($missingInBe -join ', ')" -ForegroundColor Red }
-    if ($missingInFe.Count -gt 0) { Write-Host "  Unused in frontend: $($missingInFe -join ', ')" -ForegroundColor Red }
-    exit 1
-}
-
-if ($callHits.Count -gt 0) {
-    Write-Host "Banned dialog calls found in frontend/index.html:" -ForegroundColor Red
-    $callHits | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
-    exit 1
-}
-$muskanHits = Select-String -Path $indexHtml -Pattern 'muskan|muscan' -ErrorAction SilentlyContinue
-if ($muskanHits) {
-    Write-Host "Banned Muskan references found in frontend/index.html:" -ForegroundColor Red
-    $muskanHits | ForEach-Object { Write-Host "  - $($_.Path):$($_.LineNumber): $($_.Line.Trim())" -ForegroundColor Red }
-    exit 1
-}
-Write-Host "frontend IPC-parity & safety: OK ($($scriptMatches.Count) script block(s), $($feCmds.Count) commands matched, node --check passed)" -ForegroundColor Green
+$checkFrontend = Join-Path $PSScriptRoot "check-frontend.mjs"
+node $checkFrontend --self-test
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+node $checkFrontend
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> 4/6 cargo fmt --check" -ForegroundColor Cyan
 cargo fmt --manifest-path $manifest --check
