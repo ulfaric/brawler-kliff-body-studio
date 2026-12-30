@@ -882,6 +882,7 @@
   let groupFilterText = '';
   let groupFilterModifiedOnly = false;
   const tipDismissed = new WeakSet();
+  const tipPinned = new WeakSet();
   let tipPointerInside = false;
   let tipPointerTimer = null;
 
@@ -941,14 +942,17 @@
     if (btn) btn.setAttribute('aria-expanded', String(open));
     if (open) {
       tipDismissed.delete(wrap);
-    } else if (markDismissed) {
-      tipDismissed.add(wrap);
+    } else {
+      tipPinned.delete(wrap);
+      if (markDismissed && (wrap.matches(':hover') || wrap.contains(document.activeElement))) {
+        tipDismissed.add(wrap);
+      }
     }
   }
 
-  function closeAllTooltips(markDismissed = false) {
+  function closeAllTooltips(markDismissed = false, exceptWrap = null) {
     document.querySelectorAll('.tip-wrap.open').forEach(w => {
-      setTipOpen(w, false, markDismissed);
+      if (w !== exceptWrap) setTipOpen(w, false, markDismissed);
     });
   }
 
@@ -2331,18 +2335,20 @@
       });
     }
     wrap.addEventListener('mouseenter', () => {
-      if (!tipDismissed.has(wrap)) {
-        closeAllTooltips();
+      if (!wrap.classList.contains('open') && !tipDismissed.has(wrap)) {
+        closeAllTooltips(false, wrap);
         setTipOpen(wrap, true);
       }
     });
     wrap.addEventListener('mouseleave', () => {
-      setTipOpen(wrap, false, false);
+      if (!tipPinned.has(wrap) && !wrap.contains(document.activeElement)) {
+        setTipOpen(wrap, false, false);
+      }
       tipDismissed.delete(wrap);
     });
     wrap.addEventListener('focusin', () => {
-      if (!tipDismissed.has(wrap)) {
-        closeAllTooltips();
+      if (!wrap.classList.contains('open') && !tipDismissed.has(wrap)) {
+        closeAllTooltips(false, wrap);
         setTipOpen(wrap, true);
       }
     });
@@ -2355,15 +2361,16 @@
     });
     btn.addEventListener('click', e => {
       e.stopPropagation();
-      if (wrap.classList.contains('open')) {
+      if (tipPinned.has(wrap)) {
         setTipOpen(wrap, false, true);
       } else {
-        closeAllTooltips();
+        closeAllTooltips(false, wrap);
+        tipPinned.add(wrap);
         setTipOpen(wrap, true);
       }
     });
   });
-  document.addEventListener('click', () => closeAllTooltips(true));
+  document.addEventListener('click', () => closeAllTooltips(false));
   document.addEventListener('keydown', e => {
     const modal = document.getElementById('setupModal');
     if (e.key === 'Tab' && modal && modal.classList.contains('open')) {
