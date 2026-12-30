@@ -874,19 +874,14 @@
   };
 
   let pendingDeletePresetId = null;
+  let deletingPresetId = null;
   let lastPresets = [];
   let lastGeneratedDmmFolder = null;
   let lastGeneratedZipDir = null;
   let groupFilterText = '';
   let groupFilterModifiedOnly = false;
   const tipDismissed = new WeakSet();
-
-  function parentDir(filePath) {
-    const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'));
-    if (idx < 0) return appState.exportsDir;
-    if (idx === 2 && filePath[1] === ':') return filePath.slice(0, 3);
-    return filePath.slice(0, idx);
-  }
+  let tipPointerInside = false;
 
   async function openFolder(targetPath) {
     if (!targetPath || !invoke) return;
@@ -2125,9 +2120,9 @@
   }
 
   async function refreshPresets() {
-    pendingDeletePresetId = null;
     try {
       const presets = await invoke('list_presets_cmd');
+      pendingDeletePresetId = null;
       lastPresets = presets || [];
       renderPresetList(lastPresets);
     } catch (err) {
@@ -2144,10 +2139,6 @@
       empty.style.padding = '10px 2px';
       empty.textContent = 'No saved presets yet. Save your sculpt above or click Import\u2026 to load v1.json.';
       host.appendChild(empty);
-      if (focusTarget === 'nameInput') {
-        const inp = document.getElementById('presetNameInput');
-        if (inp) inp.focus();
-      }
       return;
     }
 
@@ -2177,26 +2168,40 @@
         confirmBtn.type = 'button';
         confirmBtn.className = 'btn-xs btn-danger-solid';
         confirmBtn.textContent = 'Confirm';
-        confirmBtn.addEventListener('click', async () => {
-          if (pendingDeletePresetId !== p.id) return;
-          confirmBtn.disabled = true;
-          try {
-            await invoke('delete_preset_cmd', { id: p.id });
-            pendingDeletePresetId = null;
-            showToast(`Deleted preset "${p.name}".`, 'ok');
-            await refreshPresets();
-            const inp = document.getElementById('presetNameInput');
-            if (inp) inp.focus();
-          } catch (err) {
-            confirmBtn.disabled = false;
-            showToast('Failed to delete preset: ' + err, 'err');
-          }
-        });
+        confirmBtn.disabled = deletingPresetId === p.id;
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'btn-xs';
         cancelBtn.textContent = 'Cancel';
+        cancelBtn.disabled = deletingPresetId === p.id;
+        confirmBtn.addEventListener('click', async () => {
+          if (pendingDeletePresetId !== p.id || deletingPresetId !== null) return;
+          deletingPresetId = p.id;
+          confirmBtn.disabled = true;
+          cancelBtn.disabled = true;
+          try {
+            await invoke('delete_preset_cmd', { id: p.id });
+            const active = document.activeElement;
+            const shouldRefocus = active === document.body || el.contains(active);
+            pendingDeletePresetId = null;
+            deletingPresetId = null;
+            lastPresets = lastPresets.filter(item => item.id !== p.id);
+            renderPresetList(lastPresets);
+            showToast(`Deleted preset "${p.name}".`, 'ok');
+            if (shouldRefocus) {
+              const inp = document.getElementById('presetNameInput');
+              if (inp) inp.focus();
+            }
+            await refreshPresets();
+          } catch (err) {
+            deletingPresetId = null;
+            confirmBtn.disabled = false;
+            cancelBtn.disabled = false;
+            showToast('Failed to delete preset: ' + err, 'err');
+          }
+        });
         cancelBtn.addEventListener('click', () => {
+          if (deletingPresetId !== null) return;
           pendingDeletePresetId = null;
           renderPresetList(lastPresets, { delFor: p.id });
         });
@@ -2216,6 +2221,7 @@
         delBtn.className = 'btn-xs btn-danger';
         delBtn.textContent = 'Del';
         delBtn.addEventListener('click', () => {
+          if (deletingPresetId !== null) return;
           pendingDeletePresetId = p.id;
           renderPresetList(lastPresets, { cancelFor: p.id });
         });
@@ -2229,9 +2235,6 @@
 
     if (pendingFocusEl) {
       pendingFocusEl.focus();
-    } else if (focusTarget === 'nameInput') {
-      const inp = document.getElementById('presetNameInput');
-      if (inp) inp.focus();
     }
   }
 
@@ -2253,9 +2256,17 @@
   });
 
   // Accessible dismissible ? info tips (single class-based controller)
+  document.addEventListener('mouseup', () => {
+    setTimeout(() => { tipPointerInside = false; }, 0);
+  });
   document.querySelectorAll('.tip-wrap').forEach(wrap => {
     const btn = wrap.querySelector('.tip-btn');
+    const pop = wrap.querySelector('.tip-pop');
     if (!btn) return;
+    if (pop) {
+      pop.addEventListener('click', e => e.stopPropagation());
+      pop.addEventListener('mousedown', () => { tipPointerInside = true; });
+    }
     wrap.addEventListener('mouseenter', () => {
       if (!tipDismissed.has(wrap)) {
         closeAllTooltips();
@@ -2273,6 +2284,7 @@
       }
     });
     wrap.addEventListener('focusout', e => {
+      if (tipPointerInside) return;
       if (!wrap.contains(e.relatedTarget)) {
         setTipOpen(wrap, false, false);
         tipDismissed.delete(wrap);
@@ -2309,7 +2321,7 @@
     }
     if (e.key === 'Escape') {
       closeAllTooltips(true);
-      if (pendingDeletePresetId !== null) {
+      if (pendingDeletePresetId !== null && deletingPresetId === null) {
         const prevId = pendingDeletePresetId;
         pendingDeletePresetId = null;
         renderPresetList(lastPresets, { delFor: prevId });
@@ -2422,6 +2434,7 @@
   document.getElementById('btnQuickBrawler').addEventListener('click', resetToVanillaBrawler);
 
   function applyLoadedPreset(p) {
+    if (!skeleton) return;
     state.characterScale = Number(p.characterScale) || DEFAULT_CHAR_SCALE;
     state.headScale = Number(p.headScale) || DEFAULT_HEAD_SCALE;
     state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
@@ -2479,6 +2492,10 @@
   });
 
   document.getElementById('btnImportPreset').addEventListener('click', async () => {
+    if (!skeleton) {
+      showToast('Load 3D assets before importing a preset.', 'err');
+      return;
+    }
     if (!dialog) return;
     try {
       const picked = await dialog.open({
@@ -2706,6 +2723,15 @@
       await loadCached3DAssets();
     } catch (err) {
       const msg = String(err);
+      try {
+        const latest = await invoke('get_app_state');
+        appState.cacheReady = !!latest.cacheReady;
+        appState.cacheMeta = latest.cacheMeta || null;
+      } catch (_) {
+        appState.cacheReady = false;
+        appState.cacheMeta = null;
+      }
+      syncPathDisplays();
       if (isSetup && errEl) {
         errEl.className = 'gen-status err';
         errEl.textContent = 'Extraction failed: ' + msg;
@@ -2793,7 +2819,10 @@
       }
       if (g.zipPath) {
         lines.push(`ZIP: ${g.zipPath}`);
-        lastGeneratedZipDir = parentDir(g.zipPath);
+        const idx = Math.max(g.zipPath.lastIndexOf('\\'), g.zipPath.lastIndexOf('/'));
+        lastGeneratedZipDir = idx === 2 && g.zipPath[1] === ':'
+          ? g.zipPath.slice(0, 3)
+          : (idx > 0 ? g.zipPath.slice(0, idx) : appState.exportsDir);
         openZipBtn.style.display = '';
       }
       st.className = 'gen-status ok';
