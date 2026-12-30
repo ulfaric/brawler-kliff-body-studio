@@ -28,7 +28,12 @@ pub fn sanitize_preset_name(raw: &str) -> Result<String, String> {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '(' | ')' | '-'))
         .collect();
     let collapsed = filtered.split_whitespace().collect::<Vec<_>>().join(" ");
-    let truncated: String = collapsed.chars().take(64).collect();
+    let truncated = collapsed
+        .chars()
+        .take(64)
+        .collect::<String>()
+        .trim_end()
+        .to_string();
     if truncated.is_empty() || truncated == "." || truncated == ".." {
         return Err("Invalid preset name.".into());
     }
@@ -158,9 +163,10 @@ pub fn import_preset_file(
     } else {
         let (skel, base) = load_skeleton_and_base(cache_dir)?;
         let clean = sanitize_bone_scales(&skel, &base, &parsed.bone_scales);
+        let safe_name = sanitize_preset_name(use_name)?;
         Ok(PresetData {
-            id: Some(sanitize_preset_name(use_name)?),
-            name: sanitize_preset_name(use_name)?,
+            id: Some(safe_name.clone()),
+            name: safe_name,
             character_scale: clamp_scale(parsed.character_scale, 1.02571),
             head_scale: clamp_scale(parsed.head_scale, 0.92),
             bone_scales: clean,
@@ -227,5 +233,53 @@ mod tests {
         delete_preset(&dir, "Herov2").unwrap();
         assert!(!dir.join("Herov2.json").exists());
         assert!(dir.join("Hero.v2.json").is_file());
+    }
+
+    #[test]
+    fn test_sanitize_preset_name_trims_trailing_space_after_truncation() {
+        let raw = format!("{} b", "a".repeat(63));
+        let s1 = sanitize_preset_name(&raw).unwrap();
+        let s2 = sanitize_preset_name(&s1).unwrap();
+        assert_eq!(s1, "a".repeat(63));
+        assert_eq!(s1, s2, "sanitize_preset_name must be idempotent");
+
+        let dir = std::env::temp_dir().join(format!(
+            "bk_studio_preset_trunc_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let _guard = TempDirGuard(dir.clone());
+        let cache_dir = dir.join("cache");
+        let presets_dir = dir.join("presets");
+        fs::create_dir_all(&cache_dir).unwrap();
+        let skel = SkeletonData {
+            bone_count: 0,
+            pom_bone_count: 0,
+            head_bone_idx: 0,
+            parent_matches: 0,
+            head_bone_count: 0,
+            bones: vec![],
+            head_variations: BTreeMap::new(),
+        };
+        fs::write(
+            cache_dir.join("skeleton.json"),
+            serde_json::to_string(&skel).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            cache_dir.join("phm_00_nude_01_0003_base_myurdin.pabc"),
+            vec![0u8; crate::pabc::NATIVE_PABC_LEN],
+        )
+        .unwrap();
+
+        let saved =
+            save_preset(&presets_dir, &cache_dir, &raw, 1.0, 1.0, &BTreeMap::new()).unwrap();
+        let saved_id = saved.id.as_deref().unwrap();
+        assert_eq!(saved_id, s1);
+        assert!(presets_dir.join(format!("{saved_id}.json")).is_file());
+        delete_preset(&presets_dir, saved_id).unwrap();
+        assert!(!presets_dir.join(format!("{saved_id}.json")).exists());
     }
 }
