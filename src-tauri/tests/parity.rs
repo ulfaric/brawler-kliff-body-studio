@@ -424,3 +424,71 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
         );
     }
 }
+
+#[test]
+fn test_extract_all_failure_invalidates_existing_v2_cache() {
+    let Some(game_dir) = detect_game_path() else {
+        eprintln!("Skipping game-dependent parity test (Crimson Desert not detected on this host).");
+        return;
+    };
+
+    let tmp = TempDirGuard(temp_dir("r1_01_cache_invalidate"));
+    let cache_dir = tmp.0.join("cache");
+    let required = [
+        "skeleton.json",
+        "meshes.bin",
+        "meshes_meta.json",
+        "textures.bin",
+        "textures_meta.json",
+        "meshparam_example_kliff.xml",
+        "phm_00_nude_01_0003_macduff_mp1.prefab",
+        "phm_00_nude_01_0003_base_myurdin.pabc",
+        "phm_00_nude_01_0003_base_kliff.pabc",
+    ];
+    fs::create_dir_all(&cache_dir).unwrap();
+    for rel in required {
+        fs::write(cache_dir.join(rel), b"old-v2-content").unwrap();
+    }
+    let meta = serde_json::json!({
+        "cacheVersion": brawler_kliff_body_studio_lib::settings::CACHE_VERSION,
+        "gamePath": game_dir.to_string_lossy(),
+        "extractedAt": "2026-12-30T00:00:00.000Z"
+    });
+    fs::write(
+        cache_dir.join("cache_meta.json"),
+        serde_json::to_string_pretty(&meta).unwrap(),
+    )
+    .unwrap();
+    assert!(is_cache_ready(&cache_dir));
+
+    // Mark textures.bin read-only so extract_all fails cleanly on write
+    // AFTER overwriting skeleton.json, meshes.bin, meshes_meta.json, and templates,
+    // while textures.bin remains a regular file on disk.
+    let tex_bin_path = cache_dir.join("textures.bin");
+    let mut perms = fs::metadata(&tex_bin_path).unwrap().permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&tex_bin_path, perms).unwrap();
+
+    struct RestoreWritable(PathBuf);
+    impl Drop for RestoreWritable {
+        fn drop(&mut self) {
+            if let Ok(meta) = fs::metadata(&self.0) {
+                let mut p = meta.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                p.set_readonly(false);
+                let _ = fs::set_permissions(&self.0, p);
+            }
+        }
+    }
+    let _restore = RestoreWritable(tex_bin_path);
+
+    let res = extract_all(&game_dir, &cache_dir, |_, _, _| {});
+    assert!(
+        res.is_err(),
+        "expected extract_all to fail when textures.bin is read-only"
+    );
+    assert!(
+        !is_cache_ready(&cache_dir),
+        "cache must not remain marked ready after a failed extract_all"
+    );
+}

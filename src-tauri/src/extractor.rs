@@ -117,6 +117,16 @@ where
         )
     })?;
 
+    // Invalidate any prior cache_meta.json before overwriting cache files so a
+    // mid-extraction failure never leaves a mixed/corrupt cache marked ready.
+    match fs::remove_file(cache_dir.join("cache_meta.json")) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(format!("Failed to invalidate existing cache_meta.json: {e}"));
+        }
+    }
+
     on_progress(
         5,
         "Indexing archive",
