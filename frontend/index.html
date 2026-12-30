@@ -875,6 +875,7 @@
 
   let pendingDeletePresetId = null;
   let deletingPresetId = null;
+  let refreshPresetsSeq = 0;
   let lastPresets = [];
   let lastGeneratedDmmFolder = null;
   let lastGeneratedZipDir = null;
@@ -882,6 +883,7 @@
   let groupFilterModifiedOnly = false;
   const tipDismissed = new WeakSet();
   let tipPointerInside = false;
+  let tipPointerTimer = null;
 
   async function openFolder(targetPath) {
     if (!targetPath || !invoke) return;
@@ -2120,23 +2122,27 @@
   }
 
   async function refreshPresets() {
+    const seq = ++refreshPresetsSeq;
     try {
       const presets = await invoke('list_presets_cmd');
+      if (seq !== refreshPresetsSeq) return;
       lastPresets = presets || [];
       if (deletingPresetId !== null) return;
-      if (
-        pendingDeletePresetId !== null &&
-        !lastPresets.some(item => item.id === pendingDeletePresetId)
-      ) {
-        pendingDeletePresetId = null;
-      }
       renderPresetList(lastPresets);
     } catch (err) {
+      if (seq !== refreshPresetsSeq) return;
       showToast('Failed to load presets: ' + err, 'err');
     }
   }
 
   function renderPresetList(presets, focusTarget = null) {
+    if (
+      deletingPresetId === null &&
+      pendingDeletePresetId !== null &&
+      !(presets || []).some(item => item.id === pendingDeletePresetId)
+    ) {
+      pendingDeletePresetId = null;
+    }
     const host = document.getElementById('presetList');
     host.innerHTML = '';
     if (!presets || presets.length === 0) {
@@ -2207,7 +2213,9 @@
             }
             await refreshPresets();
           } else {
-            renderPresetList(lastPresets);
+            const active = document.activeElement;
+            const shouldRefocus = active === document.body || el.contains(active);
+            renderPresetList(lastPresets, shouldRefocus ? { confirmFor: p.id } : null);
           }
         });
         cancelBtn.addEventListener('click', () => {
@@ -2217,6 +2225,7 @@
         });
         actions.append(confirmBtn, cancelBtn);
         if (focusTarget && focusTarget.cancelFor === p.id) pendingFocusEl = cancelBtn;
+        if (focusTarget && focusTarget.confirmFor === p.id) pendingFocusEl = confirmBtn;
       } else {
         const loadBtn = document.createElement('button');
         loadBtn.type = 'button';
@@ -2267,11 +2276,24 @@
 
   // Accessible dismissible ? info tips (single class-based controller)
   const clearTipPointer = () => {
-    setTimeout(() => { tipPointerInside = false; }, 0);
+    if (tipPointerTimer !== null) clearTimeout(tipPointerTimer);
+    tipPointerTimer = setTimeout(() => {
+      tipPointerTimer = null;
+      tipPointerInside = false;
+    }, 0);
   };
-  document.addEventListener('mouseup', clearTipPointer);
+  document.addEventListener('mouseup', e => {
+    if (e.button === 0) clearTipPointer();
+  });
   document.addEventListener('pointercancel', clearTipPointer);
-  window.addEventListener('blur', () => { tipPointerInside = false; });
+  document.addEventListener('dragend', clearTipPointer);
+  window.addEventListener('blur', () => {
+    if (tipPointerTimer !== null) {
+      clearTimeout(tipPointerTimer);
+      tipPointerTimer = null;
+    }
+    tipPointerInside = false;
+  });
   document.querySelectorAll('.tip-wrap').forEach(wrap => {
     const btn = wrap.querySelector('.tip-btn');
     const pop = wrap.querySelector('.tip-pop');
@@ -2279,7 +2301,13 @@
     if (pop) {
       pop.addEventListener('click', e => e.stopPropagation());
       pop.addEventListener('mousedown', e => {
-        if (e.button === 0) tipPointerInside = true;
+        if (e.button === 0) {
+          if (tipPointerTimer !== null) {
+            clearTimeout(tipPointerTimer);
+            tipPointerTimer = null;
+          }
+          tipPointerInside = true;
+        }
       });
     }
     wrap.addEventListener('mouseenter', () => {
