@@ -38,7 +38,7 @@ Every local utility check run before a push:
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-Runs `scripts/check-pack.ps1`, zero-asset and zero-hardcoded-path source scans, `cargo fmt --manifest-path src-tauri/Cargo.toml --check`, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
+Runs all 6 steps: `scripts/check-pack.ps1` (1/6), zero-asset and zero-hardcoded-path source scans (2/6), offline frontend `node --check`, IPC-parity against `generate_handler!`, and banned-pattern scan (`alert`/`confirm`/`prompt`/`muskan`/`muscan`) (3/6), `cargo fmt --manifest-path src-tauri/Cargo.toml --check` (4/6), `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` (5/6), and `cargo test --manifest-path src-tauri/Cargo.toml` (6/6).
 
 ### vulncheck
 
