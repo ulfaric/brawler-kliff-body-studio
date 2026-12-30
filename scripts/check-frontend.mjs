@@ -92,7 +92,7 @@ function tokenizeJs(src) {
       if (isDotPunct(prev2)) return 'block';
       if (
         prev2 && prev2.type === 'ident' &&
-        (prev2.value === 'extends' || prev2.value === 'class') &&
+        (prev2.value === 'extends' || prev2.value === 'class' || prev2.value === 'new') &&
         !isDotPunct(tokens[tokens.length - 3])
       ) {
         return 'block';
@@ -695,6 +695,7 @@ function runSelfTest() {
     ['<script>class A extends (() => { alert("boom"); return Error; })() {}</script>', 'dialog'],
     ['<script>const of = Error; class A extends of {} /"/.test(s); alert("boom")</script>', 'dialog'],
     ['<script>const s = ""; class of {} /"/.test(s); alert("boom")</script>', 'dialog'],
+    ['<script>function of() { return Error; } const s = ""; class A extends new of {} /"/.test(s); alert("boom")</script>', 'dialog'],
     ['<script>class C { #extends; m() { const x = #extends in {} / 2; alert("boom"); const z = 1 / 2; } }</script>', 'dialog'],
     ['<script>class C { static #of = Error; m() { class A extends C.#of {} /"/.test(s); alert("boom"); } }</script>', 'dialog'],
     ['<script>class C { #in = 10; m() { const x = this.#in / 2; alert("boom"); const z = 1 / 2; } }</script>', 'dialog'],
