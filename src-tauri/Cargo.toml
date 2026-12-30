@@ -1,0 +1,30 @@
+[package]
+name = "brawler-kliff-body-studio"
+version = "1.0.0"
+description = "Shareable Windows desktop body studio and mod generator for Crimson Desert (zero bundled game assets)"
+authors = ["Brawler Kliff Body Studio Contributors"]
+edition = "2021"
+
+[lib]
+name = "brawler_kliff_body_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+winreg = "0.52"
+regex = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

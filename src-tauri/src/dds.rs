@@ -1,0 +1,301 @@
+//! Pure-Rust DDS decoder supporting DXT1/BC1, DXT5/BC3, and BC5U,
+//! including compF=1 partial LZ4 mip-0 decompression and 2x2 box downsampling.
+
+use crate::crypto::lz4_block_decompress;
+
+pub struct DecodedDds {
+    pub width: u32,
+    pub height: u32,
+    pub format: &'static str,
+    pub four_cc: String,
+    pub data: Vec<u8>,
+}
+
+#[inline]
+fn rgb565_to_rgb8(c: u16) -> (u8, u8, u8) {
+    let r5 = ((c >> 11) & 31) as u8;
+    let g6 = ((c >> 5) & 63) as u8;
+    let b5 = (c & 31) as u8;
+    (
+        (r5 << 3) | (r5 >> 2),
+        (g6 << 2) | (g6 >> 4),
+        (b5 << 3) | (b5 >> 2),
+    )
+}
+
+#[inline]
+fn decode_bc4_block(buf: &[u8], off: usize, out_vals: &mut [u8; 8]) {
+    let a0 = buf[off] as u32;
+    let a1 = buf[off + 1] as u32;
+    out_vals[0] = a0 as u8;
+    out_vals[1] = a1 as u8;
+    if a0 > a1 {
+        out_vals[2] = ((6 * a0 + 1 * a1) as f64 / 7.0).round() as u8;
+        out_vals[3] = ((5 * a0 + 2 * a1) as f64 / 7.0).round() as u8;
+        out_vals[4] = ((4 * a0 + 3 * a1) as f64 / 7.0).round() as u8;
+        out_vals[5] = ((3 * a0 + 4 * a1) as f64 / 7.0).round() as u8;
+        out_vals[6] = ((2 * a0 + 5 * a1) as f64 / 7.0).round() as u8;
+        out_vals[7] = ((1 * a0 + 6 * a1) as f64 / 7.0).round() as u8;
+    } else {
+        out_vals[2] = ((4 * a0 + 1 * a1) as f64 / 5.0).round() as u8;
+        out_vals[3] = ((3 * a0 + 2 * a1) as f64 / 5.0).round() as u8;
+        out_vals[4] = ((2 * a0 + 3 * a1) as f64 / 5.0).round() as u8;
+        out_vals[5] = ((1 * a0 + 4 * a1) as f64 / 5.0).round() as u8;
+        out_vals[6] = 0;
+        out_vals[7] = 255;
+    }
+}
+
+#[inline]
+fn read_bc4_indices(buf: &[u8], off: usize, out_idx: &mut [usize; 16]) {
+    let mut lo = u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]]);
+    let mut hi = u16::from_le_bytes([buf[off + 4], buf[off + 5]]);
+    for i in 0..16 {
+        if i < 10 {
+            out_idx[i] = (lo & 7) as usize;
+            lo >>= 3;
+        } else if i == 10 {
+            out_idx[i] = ((lo & 3) | (((hi & 1) as u32) << 2)) as usize & 7;
+            hi >>= 1;
+        } else {
+            out_idx[i] = (hi & 7) as usize;
+            hi >>= 3;
+        }
+    }
+}
+
+#[inline]
+fn decode_bc1_color_block(
+    buf: &[u8],
+    off: usize,
+    out_r: &mut [u8; 4],
+    out_g: &mut [u8; 4],
+    out_b: &mut [u8; 4],
+    force_opaque: bool,
+) {
+    let c0 = u16::from_le_bytes([buf[off], buf[off + 1]]);
+    let c1 = u16::from_le_bytes([buf[off + 2], buf[off + 3]]);
+    let (r0, g0, b0) = rgb565_to_rgb8(c0);
+    let (r1, g1, b1) = rgb565_to_rgb8(c1);
+    out_r[0] = r0;
+    out_g[0] = g0;
+    out_b[0] = b0;
+    out_r[1] = r1;
+    out_g[1] = g1;
+    out_b[1] = b1;
+    if c0 > c1 || !force_opaque {
+        out_r[2] = ((2 * r0 as u32 + r1 as u32) as f64 / 3.0).round() as u8;
+        out_g[2] = ((2 * g0 as u32 + g1 as u32) as f64 / 3.0).round() as u8;
+        out_b[2] = ((2 * b0 as u32 + b1 as u32) as f64 / 3.0).round() as u8;
+        out_r[3] = ((r0 as u32 + 2 * r1 as u32) as f64 / 3.0).round() as u8;
+        out_g[3] = ((g0 as u32 + 2 * g1 as u32) as f64 / 3.0).round() as u8;
+        out_b[3] = ((b0 as u32 + 2 * b1 as u32) as f64 / 3.0).round() as u8;
+    } else {
+        out_r[2] = ((r0 as u32 + r1 as u32) >> 1) as u8;
+        out_g[2] = ((g0 as u32 + g1 as u32) >> 1) as u8;
+        out_b[2] = ((b0 as u32 + b1 as u32) >> 1) as u8;
+        out_r[3] = 0;
+        out_g[3] = 0;
+        out_b[3] = 0;
+    }
+}
+
+fn downsample_2x(src: &[u8], w: u32, h: u32, ch: usize) -> (u32, u32, Vec<u8>) {
+    let nw = (w >> 1).max(1);
+    let nh = (h >> 1).max(1);
+    let mut out = vec![0u8; (nw * nh) as usize * ch];
+    for y in 0..nh {
+        let sy = (y * 2).min(h - 1) as usize;
+        let sy2 = (sy + 1).min(h as usize - 1);
+        for x in 0..nw {
+            let sx = (x * 2).min(w - 1) as usize;
+            let sx2 = (sx + 1).min(w as usize - 1);
+            let i00 = (sy * w as usize + sx) * ch;
+            let i10 = (sy * w as usize + sx2) * ch;
+            let i01 = (sy2 * w as usize + sx) * ch;
+            let i11 = (sy2 * w as usize + sx2) * ch;
+            let di = (y as usize * nw as usize + x as usize) * ch;
+            for c in 0..ch {
+                out[di + c] = ((src[i00 + c] as u32
+                    + src[i10 + c] as u32
+                    + src[i01 + c] as u32
+                    + src[i11 + c] as u32
+                    + 2)
+                    >> 2) as u8;
+            }
+        }
+    }
+    (nw, nh, out)
+}
+
+pub fn decode_dds(
+    dds_buf: &[u8],
+    target_mip: u32,
+    name: &str,
+    expected_decomp_size: usize,
+) -> Result<DecodedDds, String> {
+    if dds_buf.len() < 128 || &dds_buf[0..4] != b"DDS " {
+        return Err(format!("Invalid DDS magic or header for {name}"));
+    }
+    let h0 = u32::from_le_bytes([dds_buf[12], dds_buf[13], dds_buf[14], dds_buf[15]]);
+    let w0 = u32::from_le_bytes([dds_buf[16], dds_buf[17], dds_buf[18], dds_buf[19]]);
+    let mip_count = u32::from_le_bytes([dds_buf[28], dds_buf[29], dds_buf[30], dds_buf[31]]).max(1);
+    let four_cc = String::from_utf8_lossy(&dds_buf[84..88]).into_owned();
+    let header_size = if four_cc == "DX10" { 148usize } else { 128usize };
+
+    let (block_bytes, format): (usize, &'static str) = match four_cc.as_str() {
+        "DXT1" => (8, "RGBA8"),
+        "DXT5" => (16, "RGBA8"),
+        "BC5U" => (16, "RG8"),
+        _ => return Err(format!("Unsupported DDS fourCC for {name}: {four_cc}")),
+    };
+
+    let mut use_mip = target_mip.min(mip_count - 1);
+    let mut need_downsample = 0u32;
+    let owned_src: Vec<u8>;
+    let src_buf: &[u8] = if expected_decomp_size > 0 && dds_buf.len() < expected_decomp_size {
+        let bw0 = ((w0 as usize) + 3) / 4;
+        let bh0 = ((h0 as usize) + 3) / 4;
+        let mip0_bytes = bw0.max(1) * bh0.max(1) * block_bytes;
+        let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
+        let mut combined = Vec::with_capacity(header_size + mip0_bytes);
+        combined.extend_from_slice(&dds_buf[..header_size]);
+        combined.extend_from_slice(&mip0_raw);
+        owned_src = combined;
+        need_downsample = use_mip;
+        use_mip = 0;
+        &owned_src
+    } else {
+        dds_buf
+    };
+
+    let mut data_off = header_size;
+    let mut w = w0;
+    let mut h = h0;
+    for _ in 0..use_mip {
+        let bw = (((w as usize) + 3) / 4).max(1);
+        let bh = (((h as usize) + 3) / 4).max(1);
+        data_off += bw * bh * block_bytes;
+        w = (w >> 1).max(1);
+        h = (h >> 1).max(1);
+    }
+
+    let bw = (((w as usize) + 3) / 4).max(1);
+    let bh = (((h as usize) + 3) / 4).max(1);
+    let expected_size = bw * bh * block_bytes;
+    if data_off + expected_size > src_buf.len() {
+        return Err(format!(
+            "DDS buffer truncated for {name}: need {}, got {}",
+            data_off + expected_size,
+            src_buf.len()
+        ));
+    }
+
+    let mut c_r = [0u8; 4];
+    let mut c_g = [0u8; 4];
+    let mut c_b = [0u8; 4];
+    let mut a_lut = [0u8; 8];
+    let mut a_idx = [0usize; 16];
+    let mut b_lut = [0u8; 8];
+    let mut b_idx = [0usize; 16];
+
+    if format == "RGBA8" {
+        let mut out = vec![0u8; (w * h) as usize * 4];
+        let mut b_off = data_off;
+        let has_bc3_alpha = four_cc == "DXT5";
+        for by in 0..bh {
+            for bx in 0..bw {
+                let col_off = if has_bc3_alpha {
+                    decode_bc4_block(src_buf, b_off, &mut a_lut);
+                    read_bc4_indices(src_buf, b_off + 2, &mut a_idx);
+                    b_off + 8
+                } else {
+                    b_off
+                };
+                decode_bc1_color_block(src_buf, col_off, &mut c_r, &mut c_g, &mut c_b, !has_bc3_alpha);
+                let lut_bits = u32::from_le_bytes([
+                    src_buf[col_off + 4],
+                    src_buf[col_off + 5],
+                    src_buf[col_off + 6],
+                    src_buf[col_off + 7],
+                ]);
+                for py in 0..4usize {
+                    let y = by * 4 + py;
+                    if y >= h as usize {
+                        continue;
+                    }
+                    for px in 0..4usize {
+                        let x = bx * 4 + px;
+                        if x >= w as usize {
+                            continue;
+                        }
+                        let pi = py * 4 + px;
+                        let ci = ((lut_bits >> (pi * 2)) & 3) as usize;
+                        let di = (y * w as usize + x) * 4;
+                        out[di] = c_r[ci];
+                        out[di + 1] = c_g[ci];
+                        out[di + 2] = c_b[ci];
+                        out[di + 3] = if has_bc3_alpha { a_lut[a_idx[pi]] } else { 255 };
+                    }
+                }
+                b_off += block_bytes;
+            }
+        }
+        let (mut cw, mut ch, mut cd) = (w, h, out);
+        for _ in 0..need_downsample {
+            let (nw, nh, nd) = downsample_2x(&cd, cw, ch, 4);
+            cw = nw;
+            ch = nh;
+            cd = nd;
+        }
+        Ok(DecodedDds {
+            width: cw,
+            height: ch,
+            format,
+            four_cc,
+            data: cd,
+        })
+    } else {
+        let mut out = vec![0u8; (w * h) as usize * 2];
+        let mut b_off = data_off;
+        for by in 0..bh {
+            for bx in 0..bw {
+                decode_bc4_block(src_buf, b_off, &mut a_lut);
+                read_bc4_indices(src_buf, b_off + 2, &mut a_idx);
+                decode_bc4_block(src_buf, b_off + 8, &mut b_lut);
+                read_bc4_indices(src_buf, b_off + 10, &mut b_idx);
+                for py in 0..4usize {
+                    let y = by * 4 + py;
+                    if y >= h as usize {
+                        continue;
+                    }
+                    for px in 0..4usize {
+                        let x = bx * 4 + px;
+                        if x >= w as usize {
+                            continue;
+                        }
+                        let pi = py * 4 + px;
+                        let di = (y * w as usize + x) * 2;
+                        out[di] = a_lut[a_idx[pi]];
+                        out[di + 1] = b_lut[b_idx[pi]];
+                    }
+                }
+                b_off += block_bytes;
+            }
+        }
+        let (mut cw, mut ch, mut cd) = (w, h, out);
+        for _ in 0..need_downsample {
+            let (nw, nh, nd) = downsample_2x(&cd, cw, ch, 2);
+            cw = nw;
+            ch = nh;
+            cd = nd;
+        }
+        Ok(DecodedDds {
+            width: cw,
+            height: ch,
+            format,
+            four_cc,
+            data: cd,
+        })
+    }
+}

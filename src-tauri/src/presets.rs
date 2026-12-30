@@ -1,0 +1,192 @@
+//! JSON preset storage, import/export, and sanitization (100% compatible with `v1.json`).
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use crate::pabc::{clamp_scale, sanitize_bone_scales, SkeletonData};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PresetData {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub name: String,
+    pub character_scale: f64,
+    pub head_scale: f64,
+    #[serde(default)]
+    pub bone_scales: BTreeMap<String, [f64; 3]>,
+    #[serde(default)]
+    pub saved_at: Option<String>,
+}
+
+pub fn sanitize_preset_name(raw: &str) -> Result<String, String> {
+    let filtered: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '(' | ')' | '-'))
+        .collect();
+    let collapsed = filtered.split_whitespace().collect::<Vec<_>>().join(" ");
+    let truncated: String = collapsed.chars().take(64).collect();
+    if truncated.is_empty() || truncated == "." || truncated == ".." {
+        return Err("Invalid preset name.".into());
+    }
+    Ok(truncated)
+}
+
+fn load_skeleton_and_base(cache_dir: &Path) -> Result<(SkeletonData, Vec<u8>), String> {
+    let skel_str = fs::read_to_string(cache_dir.join("skeleton.json"))
+        .map_err(|e| format!("Failed to read skeleton.json: {e}"))?;
+    let skel: SkeletonData = serde_json::from_str(&skel_str)
+        .map_err(|e| format!("Failed to parse skeleton.json: {e}"))?;
+    let base = fs::read(cache_dir.join("phm_00_nude_01_0003_base_myurdin.pabc"))
+        .map_err(|e| format!("Failed to read base pabc: {e}"))?;
+    Ok((skel, base))
+}
+
+pub fn list_presets(presets_dir: &Path, cache_dir: &Path) -> Result<Vec<PresetData>, String> {
+    fs::create_dir_all(presets_dir).map_err(|e| format!("Failed to create presets dir: {e}"))?;
+    let maybe_ctx = load_skeleton_and_base(cache_dir).ok();
+
+    let mut files: Vec<_> = fs::read_dir(presets_dir)
+        .map_err(|e| format!("Failed to read presets dir: {e}"))?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    files.sort();
+
+    let mut out = Vec::new();
+    for path in files {
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(mut data) = serde_json::from_str::<PresetData>(&raw) else {
+            continue;
+        };
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("preset")
+            .to_string();
+        data.id = Some(stem.clone());
+        if data.name.trim().is_empty() {
+            data.name = stem;
+        }
+        if let Some((skel, base)) = &maybe_ctx {
+            data.bone_scales = sanitize_bone_scales(skel, base, &data.bone_scales);
+        }
+        out.push(data);
+    }
+    Ok(out)
+}
+
+pub fn save_preset(
+    presets_dir: &Path,
+    cache_dir: &Path,
+    name: &str,
+    character_scale: f64,
+    head_scale: f64,
+    bone_scales: &BTreeMap<String, [f64; 3]>,
+) -> Result<PresetData, String> {
+    fs::create_dir_all(presets_dir).map_err(|e| format!("Failed to create presets dir: {e}"))?;
+    let safe = sanitize_preset_name(name)?;
+    let (skel, base) = load_skeleton_and_base(cache_dir)?;
+    let clean_scales = sanitize_bone_scales(&skel, &base, bone_scales);
+
+    let payload = PresetData {
+        id: None,
+        name: safe.clone(),
+        character_scale: clamp_scale(character_scale, 1.02571),
+        head_scale: clamp_scale(head_scale, 0.92),
+        bone_scales: clean_scales,
+        saved_at: Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+    };
+    let json = serde_json::to_string_pretty(&payload)
+        .map_err(|e| format!("Failed to serialize preset: {e}"))?;
+    fs::write(presets_dir.join(format!("{safe}.json")), json)
+        .map_err(|e| format!("Failed to write preset file: {e}"))?;
+
+    Ok(PresetData {
+        id: Some(safe),
+        ..payload
+    })
+}
+
+pub fn delete_preset(presets_dir: &Path, id: &str) -> Result<(), String> {
+    let safe = sanitize_preset_name(id)?;
+    let p = presets_dir.join(format!("{safe}.json"));
+    if p.exists() {
+        fs::remove_file(&p).map_err(|e| format!("Failed to delete preset: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn import_preset_file(
+    file_path: &Path,
+    presets_dir: &Path,
+    cache_dir: &Path,
+    save_to_library: bool,
+) -> Result<PresetData, String> {
+    let raw = fs::read_to_string(file_path)
+        .map_err(|e| format!("Failed to read preset file {}: {e}", file_path.display()))?;
+    let parsed: PresetData = serde_json::from_str(&raw)
+        .map_err(|e| format!("Invalid preset JSON format: {e}"))?;
+    let fallback_name = file_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("Imported Preset");
+    let use_name = if parsed.name.trim().is_empty() {
+        fallback_name
+    } else {
+        parsed.name.trim()
+    };
+
+    if save_to_library {
+        save_preset(
+            presets_dir,
+            cache_dir,
+            use_name,
+            parsed.character_scale,
+            parsed.head_scale,
+            &parsed.bone_scales,
+        )
+    } else {
+        let (skel, base) = load_skeleton_and_base(cache_dir)?;
+        let clean = sanitize_bone_scales(&skel, &base, &parsed.bone_scales);
+        Ok(PresetData {
+            id: Some(sanitize_preset_name(use_name)?),
+            name: sanitize_preset_name(use_name)?,
+            character_scale: clamp_scale(parsed.character_scale, 1.02571),
+            head_scale: clamp_scale(parsed.head_scale, 0.92),
+            bone_scales: clean,
+            saved_at: parsed.saved_at,
+        })
+    }
+}
+
+pub fn export_preset_file(
+    file_path: &Path,
+    cache_dir: &Path,
+    preset: &PresetData,
+) -> Result<String, String> {
+    let (skel, base) = load_skeleton_and_base(cache_dir)?;
+    let safe_name = sanitize_preset_name(&preset.name)?;
+    let clean = sanitize_bone_scales(&skel, &base, &preset.bone_scales);
+    let payload = PresetData {
+        id: None,
+        name: safe_name,
+        character_scale: clamp_scale(preset.character_scale, 1.02571),
+        head_scale: clamp_scale(preset.head_scale, 0.92),
+        bone_scales: clean,
+        saved_at: Some(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+    };
+    let json = serde_json::to_string_pretty(&payload)
+        .map_err(|e| format!("Failed to serialize preset JSON: {e}"))?;
+    if let Some(parent) = file_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create folder: {e}"))?;
+    }
+    fs::write(file_path, json).map_err(|e| format!("Failed to write preset file: {e}"))?;
+    Ok(file_path.to_string_lossy().into_owned())
+}

@@ -1,0 +1,13 @@
+{
+  "name": "brawler-kliff-body-studio-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shareable Tauri v2 desktop app for Brawler Kliff Body Studio (zero bundled game assets)",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

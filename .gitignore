@@ -1,0 +1,34 @@
+# Build & dependency artifacts
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+
+# OS / editor noise
+*.log
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Runtime app data / exports
+cache/
+exports/
+presets/
+settings.json
+cache_meta.json
+
+# Guard against accidentally committing copyrighted Crimson Desert assets
+*.pac
+*.pab
+*.pabc
+*.dds
+*.paz
+*.pamt
+*.prefab
+*.app_xml
+*.pac_xml
+*.prefabdata_xml
+*.paccd
+*.paccd_xml
+*.hkt
+*.papr

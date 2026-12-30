@@ -1,0 +1,2374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brawler Kliff Body Studio</title>
+<style>
+  :root {
+    --bg: #0c1016;
+    --panel: #141a23;
+    --panel-2: #1b2330;
+    --border: #2a3446;
+    --text: #e6edf3;
+    --muted: #8b9bb4;
+    --accent: #f59e0b;
+    --accent-hover: #fbbf24;
+    --accent-dim: rgba(245, 158, 11, 0.16);
+    --ok: #22c55e;
+    --err: #ef4444;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: var(--font); font-size: 13px;
+  }
+  .app {
+    display: grid;
+    grid-template-columns: 1fr 430px;
+    height: 100vh;
+    width: 100vw;
+  }
+  .viewport-wrap {
+    position: relative;
+    background: radial-gradient(circle at 50% 35%, #1c2432 0%, #0b0f15 75%);
+    overflow: hidden;
+    user-select: none;
+  }
+  #glCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #glCanvas:active { cursor: grabbing; }
+  .vp-top {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    justify-content: space-between; pointer-events: none;
+  }
+  .vp-group {
+    display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
+    background: rgba(16, 22, 31, 0.86);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px;
+    pointer-events: auto;
+    backdrop-filter: blur(8px);
+  }
+  .brand {
+    padding: 4px 10px; font-weight: 700; letter-spacing: 0.2px;
+    color: var(--text); display: flex; align-items: center; gap: 8px;
+  }
+  .brand-dot {
+    width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .btn {
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted); font: inherit; font-size: 12px;
+    padding: 5px 9px; border-radius: 6px; cursor: pointer;
+    transition: all 0.12s ease; white-space: nowrap;
+  }
+  .btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+  .btn.active {
+    background: var(--accent-dim);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a; font-weight: 600;
+  }
+  .btn-solid {
+    background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); padding: 6px 11px; border-radius: 6px;
+    cursor: pointer; font: inherit; font-size: 12px;
+  }
+  .btn-solid:hover { border-color: var(--muted); }
+  .btn-primary {
+    background: var(--accent); border: 1px solid #d97706;
+    color: #111827; font-weight: 700; padding: 10px 14px;
+    border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px;
+    width: 100%; transition: background 0.12s;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.55; cursor: wait; }
+  .btn-xs {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); font-size: 11px; padding: 2px 6px;
+    border-radius: 4px; cursor: pointer;
+  }
+  .btn-xs:hover { color: var(--text); border-color: var(--muted); }
+  .btn-danger { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+  .btn-danger:hover { background: rgba(239,68,68,0.16); color: #fecaca; }
+
+  .vp-bottom {
+    position: absolute; left: 12px; right: 12px; bottom: 12px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 8px; flex-wrap: wrap; pointer-events: none;
+  }
+  .vp-hint {
+    background: rgba(16, 22, 31, 0.78);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: auto;
+  }
+  .vp-stats {
+    background: rgba(16, 22, 31, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #cbd5e1;
+    display: flex; gap: 12px; flex-wrap: wrap;
+  }
+  .vp-stats span b { color: var(--accent); font-weight: 600; }
+  .vp-stats span.locked b { color: var(--ok); }
+
+  .loading-overlay {
+    position: absolute; inset: 0;
+    background: rgba(12, 16, 22, 0.92);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    z-index: 20; font-size: 14px;
+  }
+  .spinner {
+    width: 30px; height: 30px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .sidebar {
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-bottom: 1px solid var(--border);
+    background: #10151d;
+    flex-shrink: 0;
+  }
+  .tab {
+    padding: 11px 6px; text-align: center; cursor: pointer;
+    color: var(--muted); font-weight: 600; font-size: 12px;
+    border-bottom: 2px solid transparent; transition: all 0.12s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--panel);
+  }
+  .tab-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: none;
+  }
+  .tab-body.active { display: block; }
+  .tab-body::-webkit-scrollbar { width: 8px; }
+  .tab-body::-webkit-scrollbar-thumb { background: #2c3749; border-radius: 4px; }
+
+  .info-banner {
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #bbf7d0;
+    border-radius: 6px;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    margin-bottom: 10px;
+    line-height: 1.4;
+  }
+
+  .section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px;
+    color: var(--muted); margin: 12px 0 8px; font-weight: 700;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .section-title:first-child { margin-top: 0; }
+
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px 10px;
+    margin-bottom: 8px;
+    transition: border-color 0.12s;
+  }
+  .card:hover, .card.hl { border-color: rgba(245, 158, 11, 0.5); }
+  .card.modified { border-left: 3px solid var(--accent); }
+
+  .row-head {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 6px; margin-bottom: 6px;
+  }
+  .row-label { font-weight: 600; font-size: 12.5px; color: var(--text); }
+  .row-sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+  .row-actions { display: flex; gap: 4px; align-items: center; }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: 1fr 72px;
+    gap: 8px;
+    align-items: center;
+  }
+  .slider-row.axis {
+    grid-template-columns: 44px 1fr 66px;
+    margin-top: 5px;
+    font-size: 11px;
+  }
+  .axis-tag {
+    font-family: var(--mono); font-weight: 700; color: var(--muted); text-align: left;
+  }
+  .axis-tag.x { color: #f87171; }
+  .axis-tag.y { color: #4ade80; }
+  .axis-tag.z { color: #60a5fa; }
+
+  input[type="range"] {
+    width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0;
+  }
+  input[type="number"], input[type="text"] {
+    width: 100%;
+    background: #0d121a;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 5px;
+    padding: 4px 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  input[type="number"]:focus, input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .axis-panel {
+    display: none;
+    border-top: 1px dashed var(--border);
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+  .axis-panel.open { display: block; }
+
+  .check-row {
+    display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer;
+    font-size: 12.5px;
+  }
+  .check-row input { accent-color: var(--accent); cursor: pointer; }
+  .btn-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .btn-row .btn-solid { flex: 1; text-align: center; }
+  .preset-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    background: #0f141d; border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 8px; margin-bottom: 6px;
+  }
+  .gen-status {
+    margin-top: 10px; padding: 10px; border-radius: 7px;
+    font-size: 12px; line-height: 1.45; white-space: pre-wrap;
+    word-break: break-all; display: none;
+    font-family: var(--mono);
+  }
+  .gen-status.ok {
+    display: block; background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0;
+  }
+  .gen-status.err {
+    display: block; background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca;
+  }
+  .badge {
+    font-family: var(--mono); font-size: 10px; padding: 1px 5px;
+    border-radius: 99px; background: var(--accent-dim); color: #fde68a;
+  }
+  .seg-group {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px;
+  }
+  .seg-btn {
+    background: #0d121a; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 6px; padding: 7px 6px; font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.12s; text-align: center;
+  }
+  .seg-btn:hover { color: var(--text); border-color: var(--muted); }
+  .seg-btn.active {
+    background: var(--accent-dim); border-color: var(--accent); color: #fde68a;
+  }
+  .path-box {
+    background: #0d121a; border: 1px solid var(--border); border-radius: 5px;
+    padding: 6px 8px; font-family: var(--mono); font-size: 11px; color: #cbd5e1;
+    word-break: break-all; margin: 4px 0 6px; min-height: 28px;
+  }
+  .path-box.empty { color: var(--muted); font-style: italic; }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(8, 11, 16, 0.94);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+    padding: 20px; backdrop-filter: blur(8px);
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: 100%; max-width: 560px; padding: 24px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .modal-title {
+    font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+    margin: 0 0 6px;
+  }
+  .progress-wrap {
+    background: #0d121a; border: 1px solid var(--border); border-radius: 6px;
+    height: 10px; overflow: hidden; margin: 10px 0 6px;
+  }
+  .progress-bar {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #d97706, #fbbf24);
+    transition: width 0.15s ease;
+  }
+  .progress-text {
+    font-family: var(--mono); font-size: 11px; color: var(--muted); min-height: 16px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="viewport-wrap">
+    <canvas id="glCanvas"></canvas>
+
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div id="loadingMsg">Loading Crimson Desert 3D meshes, 423-bone rig &amp; textures...</div>
+    </div>
+
+    <div class="vp-top">
+      <div class="vp-group">
+        <div class="brand"><span class="brand-dot"></span>Brawler Kliff Body Studio</div>
+      </div>
+
+      <div class="vp-group" id="headSwitcher">
+        <button class="btn active" data-head="myurdin">Myurdin</button>
+        <button class="btn" data-head="kliff">Kliff</button>
+        <button class="btn" data-head="muskan">Muskan</button>
+      </div>
+
+      <div class="vp-group" id="compareSwitcher">
+        <button class="btn active" data-mode="custom">Your Custom</button>
+        <button class="btn" data-mode="vanilla">Vanilla Brawler</button>
+        <button class="btn" data-mode="human">Human 1.0x</button>
+      </div>
+
+      <div class="vp-group" id="shadingSwitcher">
+        <button class="btn active" data-shade="skin">Skin</button>
+        <button class="btn" data-shade="clay">Clay</button>
+        <button class="btn" data-shade="wire">Wire</button>
+        <button class="btn active" id="toggleUW">Underwear</button>
+        <button class="btn active" id="toggleHL">Highlight</button>
+      </div>
+    </div>
+
+    <div class="vp-bottom">
+      <div class="vp-group" id="camPresets">
+        <button class="btn active" data-cam="front">Front</button>
+        <button class="btn" data-cam="threeq">3/4</button>
+        <button class="btn" data-cam="back">Back (Lats)</button>
+        <button class="btn" data-cam="side">Side</button>
+        <button class="btn" data-cam="head">Head &amp; Neck</button>
+      </div>
+      <div class="vp-stats">
+        <span>Height: <b id="statHeight">~189 cm</b></span>
+        <span>Muscle Tweaks: <b id="statModBones">0</b></span>
+        <span class="locked">Skeleton: <b>Vanilla Locked</b></span>
+        <span>Scale: <b id="statCharScale">1.02571</b></span>
+      </div>
+      <div class="vp-hint">Left-drag: Orbit &bull; Right/Shift-drag: Pan &bull; Wheel: Zoom &bull; Dbl-click: Reset</div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="tabs">
+      <div class="tab active" data-tab="groups">Muscle &amp; Body</div>
+      <div class="tab" data-tab="export">Presets &amp; Export</div>
+      <div class="tab" data-tab="settings">Settings</div>
+    </div>
+
+    <div class="tab-body active" id="tab-groups">
+      <div class="info-banner">
+        All structural skeleton bones (joints, limbs, hands, fingers, feet, head, ears &amp; bone lengths) are <b>locked to vanilla</b>. Sliders adjust pure muscle-volume sub-bones only.
+      </div>
+
+      <div class="section-title">
+        <span>Global Scales (.app_xml)</span>
+        <button class="btn-xs" id="btnResetGlobal">Reset Global</button>
+      </div>
+      <div id="globalControls"></div>
+
+      <div class="section-title">
+        <span>14 Muscle-Volume Groups</span>
+        <button class="btn-xs" id="btnResetAllGroups">Reset All</button>
+      </div>
+      <div id="groupControls"></div>
+    </div>
+
+    <div class="tab-body" id="tab-export">
+      <div class="section-title"><span>Quick Baseline</span></div>
+      <div class="btn-row">
+        <button class="btn-solid" id="btnQuickBrawler">Reset to Vanilla Brawler</button>
+      </div>
+
+      <div class="section-title">
+        <span>Saved Presets (JSON)</span>
+        <div style="display:flex; gap:4px;">
+          <button class="btn-xs" id="btnImportPreset">Import...</button>
+          <button class="btn-xs" id="btnExportPreset">Export...</button>
+        </div>
+      </div>
+      <div style="display:flex; gap:6px; margin-bottom:8px;">
+        <input type="text" id="presetNameInput" placeholder="Preset name (e.g. v1, Huge Shoulders)">
+        <button class="btn-solid" id="btnSavePreset" style="flex-shrink:0;">Save</button>
+      </div>
+      <div id="presetList"></div>
+
+      <div class="section-title" style="margin-top:16px;"><span>Single-Mod Generator (Kliff-Only)</span></div>
+      <div class="card" style="padding:12px;">
+        <div class="row-sub" style="margin-bottom:8px; color:#93c5fd; line-height:1.45;">
+          Emits ONE Kliff-only mod using slot <b>phm_00_nude_01_0003_macduff</b><br>
+          (<code>character/bin__/prefab/...</code> + native 1_phm <b>phm_00_nude_01_0003.pabc</b> + patched <code>meshparam_example_kliff.xml</code>).<br>
+          All 192 Barber options work, zero face-to-head gap, round human ears, muscular normal map, working wings &amp; ZERO NPCs affected.
+        </div>
+
+        <label class="row-label" style="display:block; margin:8px 0 4px;">Mod Name Prefix</label>
+        <input type="text" id="modPrefixInput" value="Brawler Kliff Custom">
+
+        <div class="row-label" style="margin:10px 0 2px;">Head Variant <span class="row-sub">(single selection, synced with viewport)</span></div>
+        <div class="seg-group" id="exportHeadSeg">
+          <button type="button" class="seg-btn active" data-head="myurdin">Myurdin</button>
+          <button type="button" class="seg-btn" data-head="kliff">Kliff</button>
+          <button type="button" class="seg-btn" data-head="muskan">Muskan</button>
+        </div>
+        <div class="row-sub" id="exportHeadMeta" style="margin-bottom:6px;">phm_00_head_00_0418</div>
+
+        <div class="row-label" style="margin:10px 0 4px;">Output Options</div>
+        <label class="check-row"><input type="checkbox" id="optMinimal" checked> Minimal clothing unequipped (underwear only)</label>
+        <label class="check-row"><input type="checkbox" id="optSuffix" checked> Append variant suffix (" - Myurdin Head", etc.)</label>
+        <label class="check-row"><input type="checkbox" id="optWriteDmm"> Install directly to DMM mods folder</label>
+        <div class="row-sub" id="dmmTargetNote" style="margin:0 0 6px 24px;">Not configured — <a href="#" id="linkPickDmm" style="color:#fbbf24;">Pick folder...</a></div>
+        <label class="check-row"><input type="checkbox" id="optZip" checked> Export standalone .zip archive</label>
+        <label class="check-row" style="margin-left:22px;"><input type="checkbox" id="optSaveAs"> Choose .zip location with Save As dialog</label>
+
+        <div style="margin-top:12px;">
+          <button class="btn-primary" id="btnGenerateMod">Generate Single Mod</button>
+        </div>
+        <div class="gen-status" id="genStatus"></div>
+      </div>
+    </div>
+
+    <div class="tab-body" id="tab-settings">
+      <div class="section-title"><span>Crimson Desert Game Path</span></div>
+      <div class="card">
+        <div class="row-sub">Assets are extracted locally from your own copy of Crimson Desert (<code>0009/0.pamt</code>). Zero game files are bundled in this app.</div>
+        <div class="path-box empty" id="setGamePath">Not set</div>
+        <div class="btn-row" style="margin-bottom:6px;">
+          <button class="btn-solid" id="btnSetDetectGame">Auto-Detect</button>
+          <button class="btn-solid" id="btnSetBrowseGame">Browse...</button>
+        </div>
+        <button class="btn-primary" id="btnReextract" style="padding:8px 12px; font-size:12px;">Re-extract Game Assets</button>
+        <div id="settingsExtractProgress" style="display:none; margin-top:8px;">
+          <div class="progress-wrap"><div class="progress-bar" id="setProgBar"></div></div>
+          <div class="progress-text" id="setProgText"></div>
+        </div>
+        <div class="row-sub" id="setCacheInfo" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="section-title"><span>DMM Mods Output Folder</span></div>
+      <div class="card">
+        <div class="row-sub">Optional. When set, you can install the generated mod straight into your Definitive Mod Manager <code>mods</code> directory.</div>
+        <div class="path-box empty" id="setDmmPath">Not configured</div>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button class="btn-solid" id="btnSetBrowseDmm">Browse...</button>
+          <button class="btn-solid" id="btnSetClearDmm">Clear</button>
+          <button class="btn-solid" id="btnOpenDmm">Open</button>
+        </div>
+      </div>
+
+      <div class="section-title"><span>Local App Data</span></div>
+      <div class="card">
+        <div class="row-sub">Extracted cache, presets, settings, and default .zip exports:</div>
+        <div class="path-box" id="setAppDataPath">Loading...</div>
+        <div class="btn-row" style="margin-bottom:0;">
+          <button class="btn-solid" id="btnOpenPresets">Open Presets</button>
+          <button class="btn-solid" id="btnOpenExports">Open Exports</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<div class="modal-backdrop" id="setupModal">
+  <div class="modal-card">
+    <h2 class="modal-title"><span class="brand-dot"></span>First-Run Setup — Brawler Kliff Body Studio</h2>
+    <p class="row-sub" style="font-size:12px; line-height:1.5; margin:0 0 14px;">
+      This app bundles <b>zero copyrighted Crimson Desert assets</b>. It extracts the 3D meshes, textures, skeleton rig, and templates directly from your own installed copy of Crimson Desert into your local app data folder.
+    </p>
+
+    <div class="row-label">Crimson Desert Install Folder</div>
+    <div class="path-box empty" id="setupGamePath">Searching Steam libraries...</div>
+    <div class="btn-row">
+      <button class="btn-solid" id="btnSetupDetect">Auto-Detect</button>
+      <button class="btn-solid" id="btnSetupBrowseGame">Browse...</button>
+    </div>
+
+    <div class="row-label" style="margin-top:10px;">DMM Mods Output Folder <span class="row-sub">(optional)</span></div>
+    <div class="path-box empty" id="setupDmmPath">Not configured (you can still export standalone .zip files)</div>
+    <div class="btn-row">
+      <button class="btn-solid" id="btnSetupBrowseDmm">Browse...</button>
+      <button class="btn-solid" id="btnSetupClearDmm">Clear</button>
+    </div>
+
+    <div id="setupProgressWrap" style="display:none; margin-top:8px;">
+      <div class="progress-wrap"><div class="progress-bar" id="setupProgBar"></div></div>
+      <div class="progress-text" id="setupProgText"></div>
+    </div>
+    <div class="gen-status" id="setupError"></div>
+
+    <div style="margin-top:14px;">
+      <button class="btn-primary" id="btnSetupExtract">Extract Game Assets &amp; Launch Studio</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TAURI = window.__TAURI__;
+  const invoke = TAURI ? TAURI.core.invoke : null;
+  const listen = TAURI && TAURI.event ? TAURI.event.listen : null;
+  const dialog = TAURI && TAURI.dialog ? TAURI.dialog : null;
+
+  const HEAD_INFO = {
+    myurdin: { label: 'Myurdin Head', id: 'phm_00_head_00_0418' },
+    kliff:   { label: 'Kliff Head',   id: 'phm_00_head_00_0001_macduff' },
+    muskan:  { label: 'Muskan Head',  id: 'cd_m0001_00_muscan_head_0002' }
+  };
+
+  let appState = {
+    settings: { gamePath: null, dmmModsPath: null },
+    detectedGamePath: null,
+    cacheReady: false,
+    cacheMeta: null,
+    appDataDir: '',
+    cacheDir: '',
+    presetsDir: '',
+    exportsDir: ''
+  };
+  let assetsLoaded = false;
+
+  const DEFAULT_CHAR_SCALE = 1.02571;
+  const DEFAULT_HEAD_SCALE = 0.92;
+  const VANILLA_HEIGHT_M = 1.842;
+
+  // 14 Pure Muscle-Volume Girth Groups (structural skeleton/joints/limb lengths locked to vanilla)
+  const GROUP_DEFS = [
+    {
+      id: 'chest', label: 'Chest / Pecs', primary: 'xyz', min: 0.5, max: 2.2,
+      editableAxes: [0, 1, 2], axisLabels: { 0: 'X', 1: 'Y', 2: 'Z' },
+      repBone: 'Bip01 L Chest', repAxis: 2,
+      note: '3D pectoral volume',
+      match: n => /^Bip01 [LR] Chest$/i.test(n)
+    },
+    {
+      id: 'lats', label: 'Upper Torso / Lats', primary: 'z', min: 0.5, max: 2.4,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 Spine2_Sub', repAxis: 2,
+      note: 'Ribcage depth & V-taper lat width',
+      match: n => /^Bip01 Spine2_Sub$/i.test(n)
+    },
+    {
+      id: 'midtorso', label: 'Mid Torso / Obliques', primary: 'z', min: 0.5, max: 2.4,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 Spine1_Sub', repAxis: 2,
+      note: 'Mid-torso depth & oblique width',
+      match: n => /^Bip01 Spine1_Sub$/i.test(n)
+    },
+    {
+      id: 'waist', label: 'Waist / Lower Abs', primary: 'yz', min: 0.5, max: 2.2,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 Spine_Sub', repAxis: 2,
+      note: 'Waist & lower ab girth',
+      match: n => /^Bip01 (Spine_Sub|Spine_Front)$/i.test(n)
+    },
+    {
+      id: 'traps', label: 'Upper Traps', primary: 'yz', min: 0.5, max: 2.8,
+      editableAxes: [1, 2], axisLabels: { 1: 'Height', 2: 'Width' },
+      repBone: 'Bip01 L Clavicle_Up', repAxis: 1,
+      note: 'Trapezius height & bulk',
+      match: n => /^Bip01 [LR] Clavicle_Up$/i.test(n)
+    },
+    {
+      id: 'neck', label: 'Neck Thickness', primary: 'yz', min: 0.5, max: 2.2,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 Neck_Sub', repAxis: 2,
+      note: 'Neck girth (Sub + Twist)',
+      match: n => /^Bip01 (Neck_Sub|Neck_Twist)$/i.test(n)
+    },
+    {
+      id: 'sidedelts', label: 'Side Delt Caps', primary: 'yz', min: 0.5, max: 3.0,
+      editableAxes: [1, 2], axisLabels: { 1: 'Cap', 2: 'Width' },
+      repBone: 'Bip01 L UpArmTwist', repAxis: 1,
+      note: 'Lateral deltoid roundness & cap',
+      match: n => /^Bip01 [LR] (UpArmTwist|ClavicleTwist|ClavicleTwist_Dummy)$/i.test(n)
+    },
+    {
+      id: 'frontreardelts', label: 'Front & Rear Delts', primary: 'yz', min: 0.5, max: 2.8,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 L Clavicle_Front', repAxis: 2,
+      note: 'Anterior & posterior shoulder bulk',
+      match: n => /^Bip01 [LR] (Clavicle_Front|Clavicle_Back|ClavicleTwist_Back)$/i.test(n)
+    },
+    {
+      id: 'biceps', label: 'Biceps', primary: 'yz', min: 0.5, max: 2.5,
+      editableAxes: [1, 2], axisLabels: { 1: 'Peak', 2: 'Width' },
+      repBone: 'Bip01 L UpperFMuscle', repAxis: 2,
+      note: 'Front upper-arm peak & thickness',
+      match: n => /^Bip01 [LR] (UpperFMuscle|UpperFMuscle_Dummy|UpperFMuscle_sub|UpperFMuscle_sub_Dummy|UpArmTwist1|UpArmTwist2|UpArmTwist_Bottom|UpArmTwist_Bottom_Dummy)$/i.test(n)
+    },
+    {
+      id: 'triceps', label: 'Triceps', primary: 'yz', min: 0.5, max: 2.6,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 L UpperBMuscle', repAxis: 2,
+      note: 'Rear upper-arm horseshoe bulk',
+      match: n => /^Bip01 [LR] (UpperBMuscle|UpperBMuscle_Dummy)$/i.test(n)
+    },
+    {
+      id: 'forearms', label: 'Forearms', primary: 'yz', min: 0.5, max: 2.4,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 L Forearm_sub', repAxis: 2,
+      note: 'Forearm muscle belly & twist girth',
+      match: n => /^Bip01 [LR] (Forearm_sub|ForearmTwist_Side|ForearmTwist_Sub|ForeTwist1|ForeTwist2|HandTwist)$/i.test(n)
+    },
+    {
+      id: 'hips', label: 'Hips & Pelvis', primary: 'yz', min: 0.5, max: 2.2,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 Pelvis_Sub', repAxis: 2,
+      note: 'Hip width & pelvis girth',
+      match: n => /^Bip01 (Pelvis_Sub|[LR] Pelvis_Sub|[LR] Hip)$/i.test(n)
+    },
+    {
+      id: 'thighs', label: 'Thighs / Quads / Hams', primary: 'yz', min: 0.5, max: 2.3,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 L Thigh_Side', repAxis: 2,
+      note: 'Quad sweep, inner/front thigh muscle',
+      match: n => /^Bip01 [LR] (Thigh_Front|Thigh_Front_Dummy|Thigh_Side|Thigh_Side_Dummy|Thigh_In|Thigh_In_Dummy|ThighTwist)$/i.test(n)
+    },
+    {
+      id: 'calves', label: 'Calves', primary: 'yz', min: 0.5, max: 2.2,
+      editableAxes: [1, 2], axisLabels: { 1: 'Depth', 2: 'Width' },
+      repBone: 'Bip01 L Calf_Sub', repAxis: 1,
+      note: 'Gastrocnemius muscle bulk',
+      match: n => /^Bip01 [LR] (Calf_Sub|Calf_Back_L|Calf_Back_R|Calf_Back_L_Dummy|Calf_Back_R_Dummy|Knee_Sub|Knee_Sub_Dummy)$/i.test(n)
+    }
+  ];
+
+  let skeleton = null;
+  let meshesMeta = null;
+  let texturesMeta = null;
+  let meshesRaw = {};
+  let glMeshes = {};
+  let glTextures = {};
+  let boneNameToIdx = new Map();
+  let groupBoneIndices = {};
+  let groupRepIdx = {};
+
+  let state = {
+    characterScale: DEFAULT_CHAR_SCALE,
+    headScale: DEFAULT_HEAD_SCALE,
+    boneScales: [],
+    groupMults: {},
+    head: 'myurdin',
+    previewMode: 'custom',
+    shading: 'skin',
+    showUnderwear: true,
+    enableHighlight: true,
+    highlightGroupId: null
+  };
+
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+  if (!gl) {
+    document.getElementById('loadingMsg').textContent = 'WebGL2 is required but not available in this browser.';
+    return;
+  }
+
+  let program, gridProgram;
+  let uniforms = {};
+  let gridVao, gridCount = 0;
+  let skinMats = [];
+
+  let cam = {
+    yaw: Math.PI,
+    pitch: 0.08,
+    dist: 3.15,
+    tx: 0, ty: 0.94, tz: 0
+  };
+  let skinDirty = true;
+
+  // ---- Shaders ----
+  const VS = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNormal;
+  layout(location=2) in float aHL;
+  layout(location=3) in vec2 aUV;
+  uniform mat4 uMVP;
+  uniform int uFlipV;
+  out vec3 vWorldPos;
+  out vec3 vNormal;
+  out float vHL;
+  out vec2 vUV;
+  void main() {
+    vWorldPos = aPos;
+    vNormal = aNormal;
+    vHL = aHL;
+    vUV = vec2(aUV.x, (uFlipV == 1) ? (1.0 - aUV.y) : aUV.y);
+    gl_Position = uMVP * vec4(aPos, 1.0);
+  }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  in vec3 vWorldPos;
+  in vec3 vNormal;
+  in float vHL;
+  in vec2 vUV;
+  uniform vec3 uCamPos;
+  uniform vec3 uBaseColor;
+  uniform float uRoughness;
+  uniform int uShading;
+  uniform float uShowHL;
+  uniform sampler2D uDiffuseMap;
+  uniform sampler2D uNormalMap;
+  uniform int uUseDiffuse;
+  uniform int uUseNormal;
+  uniform float uNormalStrength;
+  uniform float uNormalYSign;
+  uniform int uAlphaCutout;
+  uniform int uIsEye;
+  uniform float uEyeCenterU;
+  out vec4 outColor;
+
+  vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv, vec2 rg) {
+    vec3 mapN;
+    mapN.x = rg.x * 2.0 - 1.0;
+    mapN.y = (rg.y * 2.0 - 1.0) * uNormalYSign;
+    mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));
+    mapN.xy *= uNormalStrength;
+    mapN = normalize(mapN);
+
+    vec3 Q1 = dFdx(pos);
+    vec3 Q2 = dFdy(pos);
+    vec2 st1 = dFdx(uv);
+    vec2 st2 = dFdy(uv);
+    float det = st1.x * st2.y - st2.x * st1.y;
+    if (abs(det) < 1e-8) return N;
+    float invDet = 1.0 / det;
+    vec3 T = (Q1 * st2.y - Q2 * st1.y) * invDet;
+    vec3 B = (-Q1 * st2.x + Q2 * st1.x) * invDet;
+    T = T - N * dot(N, T);
+    float tLen = length(T);
+    if (tLen < 1e-6) return N;
+    T /= tLen;
+    B = normalize(cross(N, T)) * (dot(cross(N, T), B) >= 0.0 ? 1.0 : -1.0);
+    return normalize(T * mapN.x + B * mapN.y + N * mapN.z);
+  }
+
+  void main() {
+    if (uShading == 2) {
+      vec3 wc = mix(vec3(0.42, 0.56, 0.72), vec3(1.0, 0.65, 0.1), vHL * uShowHL);
+      outColor = vec4(wc, 1.0);
+      return;
+    }
+
+    float alpha = 1.0;
+    vec3 baseCol = uBaseColor;
+    if (uAlphaCutout == 1) {
+      vec4 texel = texture(uDiffuseMap, vUV);
+      // Hair-card mask (phw_00_eyebrow_0001.dds): greyscale RGB + thin strand alpha -> tint dark brown
+      alpha = clamp(texel.a * 2.6, 0.0, 1.0);
+      if (alpha < 0.04) discard;
+      baseCol = (uShading == 1) ? vec3(0.28, 0.24, 0.21) : (uBaseColor * (0.65 + 0.6 * texel.r));
+    } else if (uUseDiffuse == 1) {
+      vec4 texel = texture(uDiffuseMap, vUV);
+      alpha = texel.a;
+      if (uShading == 0) {
+        baseCol = pow(max(texel.rgb, vec3(0.0)), vec3(2.2));
+      }
+    }
+    if (uIsEye == 1 && uShading == 0) {
+      // Procedural iris + pupil + limbal ring matched to real 5.85mm iris radius (rUV=0.214)
+      vec2 ec = vUV - vec2(uEyeCenterU, 0.500);
+      float er = length(ec);
+      vec3 sclera = mix(baseCol, vec3(0.62, 0.58, 0.55), 0.45) * mix(0.62, 1.0, smoothstep(0.30, 0.54, vUV.y));
+      if (er < 0.214) {
+        float t = er / 0.214;
+        float fiber = 0.88 + 0.12 * sin(atan(ec.y, ec.x) * 28.0 + t * 8.0);
+        vec3 irisInner = vec3(0.24, 0.16, 0.08);
+        vec3 irisMid = vec3(0.15, 0.10, 0.055);
+        vec3 limbal = vec3(0.03, 0.025, 0.02);
+        vec3 iris = mix(irisInner, irisMid, smoothstep(0.25, 0.68, t)) * fiber;
+        iris = mix(iris, limbal, smoothstep(0.75, 0.96, t));
+        float pupil = 1.0 - smoothstep(0.30, 0.37, t);
+        float irisMask = 1.0 - smoothstep(0.90, 1.0, t);
+        baseCol = mix(sclera, mix(iris, vec3(0.015, 0.015, 0.02), pupil), irisMask);
+      } else {
+        baseCol = sclera;
+      }
+    }
+    if (uShading == 1 && uAlphaCutout == 0) {
+      baseCol = (uIsEye == 1) ? vec3(0.72, 0.70, 0.68) : vec3(0.60, 0.58, 0.56);
+    }
+
+    vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
+    if (uUseNormal == 1) {
+      vec2 rg = texture(uNormalMap, vUV).rg;
+      N = perturbNormal(N, vWorldPos, vUV, rg);
+    }
+    vec3 V = normalize(uCamPos - vWorldPos);
+
+    // Key light (neutral-warm front-left)
+    vec3 L1 = normalize(vec3(1.6, 2.2, -2.5));
+    float d1 = max(dot(N, L1), 0.0);
+    vec3 H1 = normalize(L1 + V);
+    float specPow = mix(96.0, 14.0, uRoughness);
+    float specAmp = (uIsEye == 1) ? 0.55 : mix(0.28, 0.04, uRoughness);
+    float s1 = pow(max(dot(N, H1), 0.0), specPow) * specAmp;
+
+    // Fill light (soft cool side-right)
+    vec3 L2 = normalize(vec3(-2.4, 0.9, -1.2));
+    float d2 = max(dot(N, L2), 0.0);
+
+    // Back rim light (subtle sculpt silhouette, avoids pale grazing halos on chin/nostrils)
+    vec3 L3 = normalize(vec3(0.2, 1.5, 2.6));
+    float d3 = max(dot(N, L3), 0.0);
+    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.5) * (uIsEye == 1 ? 0.10 : 0.18);
+
+    float hemi = N.y * 0.5 + 0.5;
+    vec3 amb = mix(vec3(0.14, 0.13, 0.14), vec3(0.30, 0.30, 0.32), hemi);
+
+    float wrap = max((dot(N, L1) + 0.35) / 1.35, 0.0);
+    vec3 col = baseCol * (amb + d1 * vec3(1.0, 0.97, 0.93) * 0.88 + d2 * vec3(0.75, 0.82, 0.95) * 0.38 + d3 * vec3(0.85, 0.88, 0.95) * 0.35);
+    if (uShading == 0 && uAlphaCutout == 0 && uIsEye == 0) {
+      col += baseCol * wrap * vec3(0.14, 0.06, 0.03) * 0.25;
+    }
+    col += vec3(1.0, 0.97, 0.94) * s1 + vec3(0.78, 0.82, 0.90) * rim;
+
+    float hl = clamp(vHL * uShowHL, 0.0, 1.0);
+    if (hl > 0.01) {
+      col = mix(col, vec3(1.0, 0.62, 0.08) * (0.45 + 0.65 * d1 + 0.35 * rim), hl * 0.58);
+    }
+
+    col = col / (col + vec3(0.95));
+    col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+    outColor = vec4(col, uAlphaCutout == 1 ? alpha : 1.0);
+  }`;
+
+  const GRID_VS = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aCol;
+  uniform mat4 uMVP;
+  out vec3 vCol;
+  void main() { vCol = aCol; gl_Position = uMVP * vec4(aPos, 1.0); }`;
+
+  const GRID_FS = `#version 300 es
+  precision highp float;
+  in vec3 vCol;
+  out vec4 outColor;
+  void main() { outColor = vec4(vCol, 1.0); }`;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  function createProgram(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  function perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function lookAt(eye, target, up) {
+    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+    let zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    let xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+  function mulMatCol(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function buildGrid() {
+    const data = [];
+    const pushLine = (x1, y1, z1, x2, y2, z2, r, g, b) => {
+      data.push(x1, y1, z1, r, g, b, x2, y2, z2, r, g, b);
+    };
+    const n = 6;
+    for (let i = -n; i <= n; i++) {
+      const p = i * 0.25;
+      const major = i % 2 === 0;
+      const col = i === 0 ? [0.28, 0.36, 0.48] : (major ? [0.16, 0.21, 0.29] : [0.10, 0.13, 0.18]);
+      pushLine(p, 0, -1.5, p, 0, 1.5, col[0], col[1], col[2]);
+      pushLine(-1.5, 0, p, 1.5, 0, p, col[0], col[1], col[2]);
+    }
+    pushLine(-0.82, 0, 0, -0.82, 2.15, 0, 0.32, 0.38, 0.48);
+    for (const h of [0.5, 1.0, 1.5, 1.8, 2.0]) {
+      const c = h === 1.8 ? [0.85, 0.56, 0.08] : [0.35, 0.42, 0.54];
+      pushLine(-0.86, h, 0, 0.86, h, 0, c[0] * 0.45, c[1] * 0.45, c[2] * 0.45);
+      pushLine(-0.88, h, 0, -0.76, h, 0, c[0], c[1], c[2]);
+    }
+    const arr = new Float32Array(data);
+    gridCount = arr.length / 6;
+    gridVao = gl.createVertexArray();
+    gl.bindVertexArray(gridVao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.bindVertexArray(null);
+  }
+
+  function buildWeldGroups(pos, vertCount) {
+    const cellSize = 0.001; // 1 mm grid
+    const tolSq = 0.00025 * 0.00025; // 0.25 mm Euclidean weld radius
+    const grid = new Map();
+    const groups = new Int32Array(vertCount);
+    const repPos = [];
+    let nextId = 0;
+    for (let i = 0; i < vertCount; i++) {
+      const x = pos[i * 3];
+      const y = pos[i * 3 + 1];
+      const z = pos[i * 3 + 2];
+      const cx = Math.floor(x / cellSize);
+      const cy = Math.floor(y / cellSize);
+      const cz = Math.floor(z / cellSize);
+      let foundId = -1;
+      outer: for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = grid.get(`${cx + dx},${cy + dy},${cz + dz}`);
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b++) {
+              const id = bucket[b];
+              const rx = repPos[id * 3] - x;
+              const ry = repPos[id * 3 + 1] - y;
+              const rz = repPos[id * 3 + 2] - z;
+              if (rx * rx + ry * ry + rz * rz <= tolSq) {
+                foundId = id;
+                break outer;
+              }
+            }
+          }
+        }
+      }
+      if (foundId < 0) {
+        foundId = nextId++;
+        repPos.push(x, y, z);
+        const key = `${cx},${cy},${cz}`;
+        let bucket = grid.get(key);
+        if (!bucket) {
+          bucket = [];
+          grid.set(key, bucket);
+        }
+        bucket.push(foundId);
+      }
+      groups[i] = foundId;
+    }
+    return { groups, groupCount: nextId };
+  }
+
+  function buildWireIndices(triIndices) {
+    const out = new Uint32Array(triIndices.length * 2);
+    let p = 0;
+    for (let i = 0; i < triIndices.length; i += 3) {
+      const a = triIndices[i], b = triIndices[i + 1], c = triIndices[i + 2];
+      out[p++] = a; out[p++] = b;
+      out[p++] = b; out[p++] = c;
+      out[p++] = c; out[p++] = a;
+    }
+    return out;
+  }
+
+  // ---- Engine-Accurate 423-Bone + Per-Head .pabc Linear Blend Skinning ----
+  function updateSkinMatrices() {
+    const bones = skeleton.bones;
+    const count = bones.length;
+    const headIdx = skeleton.headBoneIdx;
+    const mode = state.previewMode;
+    const charScale = mode === 'vanilla' ? DEFAULT_CHAR_SCALE : state.characterScale;
+    const headScale = mode === 'vanilla' ? DEFAULT_HEAD_SCALE : state.headScale;
+    const headVar = skeleton.headVariations[state.head] || skeleton.headVariations.myurdin;
+
+    const curM1 = new Array(count);
+
+    // Base head pivot for human mode vs brawler mode
+    const pomHeadScale = bones[headIdx].brawlerScale[0] || 0.96;
+    const totalHeadScale = (mode === 'human' ? 1.0 : pomHeadScale) * headScale;
+
+    for (let i = 0; i < count; i++) {
+      const b = bones[i];
+      if (mode === 'human') {
+        if (!b.isHeadBone) {
+          curM1[i] = null; // identity skin matrix scaled by charScale
+          continue;
+        }
+        if (i === headIdx) {
+          const hp = bones[headIdx].brawlerM1;
+          // In human mode, Bip01 Head pivot stays at its unscaled position (same as brawlerM1[12..14])
+          const cm = new Float64Array([
+            headScale, 0, 0, 0,
+            0, headScale, 0, 0,
+            0, 0, headScale, 0,
+            hp[12] * (1 - headScale), hp[13] * (1 - headScale), hp[14] * (1 - headScale), 1
+          ]);
+          curM1[i] = cm;
+          continue;
+        }
+        // Facial/ear bones still use the active head's own .pabc to prevent orc distortion!
+        const hp = bones[headIdx].brawlerM1;
+        const src = headVar[String(i)] || b.brawlerM1;
+        const cm = new Float64Array(src);
+        for (let r = 0; r < 3; r++) {
+          cm[r * 4 + 0] *= totalHeadScale;
+          cm[r * 4 + 1] *= totalHeadScale;
+          cm[r * 4 + 2] *= totalHeadScale;
+        }
+        cm[12] = hp[12] + (src[12] - hp[12]) * totalHeadScale;
+        cm[13] = hp[13] + (src[13] - hp[13]) * totalHeadScale;
+        cm[14] = hp[14] + (src[14] - hp[14]) * totalHeadScale;
+        curM1[i] = cm;
+        continue;
+      }
+
+      // Vanilla or Custom Brawler mode (SSC: scale 3x3 basis rows ONLY; never shift child bone translations)
+      if (!b.isHeadBone) {
+        const cm = new Float64Array(b.brawlerM1);
+        if (mode === 'custom') {
+          const sx0 = b.brawlerScale[0], sy0 = b.brawlerScale[1], sz0 = b.brawlerScale[2];
+          const sc = state.boneScales[i];
+          const rx = sc[0] / sx0, ry = sc[1] / sy0, rz = sc[2] / sz0;
+          if (Math.abs(rx - 1) > 1e-6 || Math.abs(ry - 1) > 1e-6 || Math.abs(rz - 1) > 1e-6) {
+            cm[0] *= rx; cm[1] *= rx; cm[2] *= rx;
+            cm[4] *= ry; cm[5] *= ry; cm[6] *= ry;
+            cm[8] *= rz; cm[9] *= rz; cm[10] *= rz;
+          }
+        }
+        curM1[i] = cm;
+      } else if (i === headIdx) {
+        const cm = new Float64Array(b.brawlerM1);
+        for (let r = 0; r < 3; r++) {
+          cm[r * 4 + 0] *= headScale;
+          cm[r * 4 + 1] *= headScale;
+          cm[r * 4 + 2] *= headScale;
+        }
+        curM1[i] = cm;
+      } else {
+        const hp = curM1[headIdx];
+        const src = headVar[String(i)] || b.brawlerM1;
+        const cm = new Float64Array(src);
+        for (let r = 0; r < 3; r++) {
+          cm[r * 4 + 0] *= totalHeadScale;
+          cm[r * 4 + 1] *= totalHeadScale;
+          cm[r * 4 + 2] *= totalHeadScale;
+        }
+        cm[12] = hp[12] + (src[12] - hp[12]) * totalHeadScale;
+        cm[13] = hp[13] + (src[13] - hp[13]) * totalHeadScale;
+        cm[14] = hp[14] + (src[14] - hp[14]) * totalHeadScale;
+        curM1[i] = cm;
+      }
+    }
+
+    // skinMat[i] = charScale * (invBindM1[i] * curM1[i])
+    for (let i = 0; i < count; i++) {
+      const C = skinMats[i];
+      if (mode === 'human' && !bones[i].isHeadBone) {
+        C.fill(0);
+        C[0] = C[5] = C[10] = charScale;
+        C[15] = 1;
+        continue;
+      }
+      if (mode === 'human' && i === headIdx) {
+        const B = curM1[i];
+        C.fill(0);
+        C[0] = B[0] * charScale;
+        C[5] = B[5] * charScale;
+        C[10] = B[10] * charScale;
+        C[12] = B[12] * charScale;
+        C[13] = B[13] * charScale;
+        C[14] = B[14] * charScale;
+        C[15] = 1;
+        continue;
+      }
+      const A = bones[i].invBindM1;
+      const B = curM1[i];
+      for (let r = 0; r < 4; r++) {
+        const a0 = A[r * 4], a1 = A[r * 4 + 1], a2 = A[r * 4 + 2], a3 = A[r * 4 + 3];
+        C[r * 4 + 0] = (a0 * B[0] + a1 * B[4] + a2 * B[8]  + a3 * B[12]) * charScale;
+        C[r * 4 + 1] = (a0 * B[1] + a1 * B[5] + a2 * B[9]  + a3 * B[13]) * charScale;
+        C[r * 4 + 2] = (a0 * B[2] + a1 * B[6] + a2 * B[10] + a3 * B[14]) * charScale;
+        C[r * 4 + 3] = (r === 3) ? 1 : 0;
+      }
+    }
+  }
+
+  function skinMesh(key) {
+    const raw = meshesRaw[key];
+    const gm = glMeshes[key];
+    const vCnt = raw.vertCount;
+    const posIn = raw.pos;
+    const bIn = raw.bones;
+    const wIn = raw.weights;
+    const posOut = gm.curPos;
+    const nrmOut = gm.curNrm;
+    const idx = raw.indices;
+    const wg = raw.weldGroups.groups;
+    const gNrm = gm.groupNrm;
+
+    for (let i = 0; i < vCnt; i++) {
+      const p3 = i * 3;
+      const x = posIn[p3], y = posIn[p3 + 1], z = posIn[p3 + 2];
+      let sx = 0, sy = 0, sz = 0;
+      const b6 = i * 6;
+      for (let k = 0; k < 6; k++) {
+        const w = wIn[b6 + k];
+        if (w <= 0) continue;
+        const bi = bIn[b6 + k];
+        const m = skinMats[bi];
+        sx += w * (x * m[0] + y * m[4] + z * m[8]  + m[12]);
+        sy += w * (x * m[1] + y * m[5] + z * m[9]  + m[13]);
+        sz += w * (x * m[2] + y * m[6] + z * m[10] + m[14]);
+      }
+      posOut[p3] = sx;
+      posOut[p3 + 1] = sy;
+      posOut[p3 + 2] = sz;
+    }
+
+    gNrm.fill(0);
+    for (let t = 0; t < idx.length; t += 3) {
+      const ia = idx[t], ib = idx[t + 1], ic = idx[t + 2];
+      const a = ia * 3, b = ib * 3, c = ic * 3;
+      const ux = posOut[b] - posOut[a], uy = posOut[b + 1] - posOut[a + 1], uz = posOut[b + 2] - posOut[a + 2];
+      const vx = posOut[c] - posOut[a], vy = posOut[c + 1] - posOut[a + 1], vz = posOut[c + 2] - posOut[a + 2];
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const ga = wg[ia] * 3, gb = wg[ib] * 3, gc = wg[ic] * 3;
+      gNrm[ga] += nx; gNrm[ga + 1] += ny; gNrm[ga + 2] += nz;
+      gNrm[gb] += nx; gNrm[gb + 1] += ny; gNrm[gb + 2] += nz;
+      gNrm[gc] += nx; gNrm[gc + 1] += ny; gNrm[gc + 2] += nz;
+    }
+
+    for (let i = 0; i < vCnt; i++) {
+      const g3 = wg[i] * 3;
+      const nx = gNrm[g3], ny = gNrm[g3 + 1], nz = gNrm[g3 + 2];
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nrmOut[i * 3] = nx / len;
+      nrmOut[i * 3 + 1] = ny / len;
+      nrmOut[i * 3 + 2] = nz / len;
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gm.posBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, posOut);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gm.nrmBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, nrmOut);
+  }
+
+  function updateHighlights() {
+    const gid = state.highlightGroupId;
+    const boneSet = gid && groupBoneIndices[gid] ? new Set(groupBoneIndices[gid]) : null;
+    for (const key of Object.keys(meshesRaw)) {
+      const raw = meshesRaw[key];
+      const gm = glMeshes[key];
+      const hl = gm.curHl;
+      if (!boneSet) {
+        hl.fill(0);
+      } else {
+        const bIn = raw.bones;
+        const wIn = raw.weights;
+        for (let i = 0; i < raw.vertCount; i++) {
+          let sum = 0;
+          const b6 = i * 6;
+          for (let k = 0; k < 6; k++) {
+            const bi = bIn[b6 + k];
+            if (bi >= 0 && boneSet.has(bi)) sum += wIn[b6 + k];
+          }
+          hl[i] = Math.min(1, sum * 1.35);
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, gm.hlBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, hl);
+    }
+  }
+
+  function updateStats() {
+    const cs = state.previewMode === 'vanilla' ? DEFAULT_CHAR_SCALE : state.characterScale;
+    const cm = Math.round(VANILLA_HEIGHT_M * cs * 100);
+    document.getElementById('statHeight').textContent = `~${cm} cm`;
+    document.getElementById('statCharScale').textContent = cs.toFixed(5);
+    let modCount = 0;
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      const s0 = skeleton.bones[i].brawlerScale;
+      const sc = state.boneScales[i];
+      if (Math.abs(sc[0] - s0[0]) > 1e-4 || Math.abs(sc[1] - s0[1]) > 1e-4 || Math.abs(sc[2] - s0[2]) > 1e-4) modCount++;
+    }
+    document.getElementById('statModBones').textContent = String(modCount);
+  }
+
+  function drawItem(key, subIndex, opts, shadeId) {
+    const gm = glMeshes[key];
+    if (!gm) return;
+    const diffTex = opts.diffuse ? glTextures[opts.diffuse] : null;
+    const normTex = opts.normal ? glTextures[opts.normal] : null;
+
+    gl.uniform3f(uniforms.baseColor, opts.color[0], opts.color[1], opts.color[2]);
+    gl.uniform1f(uniforms.roughness, opts.rough);
+    gl.uniform1i(uniforms.useDiffuse, diffTex ? 1 : 0);
+    gl.uniform1i(uniforms.useNormal, normTex ? 1 : 0);
+    gl.uniform1f(uniforms.normalStrength, opts.normalStrength ?? (shadeId === 1 ? 0.55 : 0.95));
+    gl.uniform1i(uniforms.alphaCutout, opts.alpha ? 1 : 0);
+    gl.uniform1i(uniforms.isEye, opts.isEye ? 1 : 0);
+    gl.uniform1f(uniforms.eyeCenterU, opts.eyeCenterU ?? 0.48926);
+
+    if (diffTex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, diffTex);
+    }
+    if (normTex) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, normTex);
+    }
+
+    gl.bindVertexArray(gm.vao);
+    let idxStart = 0;
+    let idxCount = gm.idxCount;
+    if (subIndex !== null && gm.submeshes && gm.submeshes[subIndex]) {
+      idxStart = gm.submeshes[subIndex].idxStart;
+      idxCount = gm.submeshes[subIndex].idxCount;
+    }
+
+    if (shadeId === 2) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.wireIdxBuf);
+      gl.drawElements(gl.LINES, idxCount * 2, gl.UNSIGNED_INT, idxStart * 2 * 4);
+    } else {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.idxBuf);
+      gl.drawElements(gl.TRIANGLES, idxCount, gl.UNSIGNED_INT, idxStart * 4);
+    }
+  }
+
+  function render() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    if (skinDirty && skeleton) {
+      skinDirty = false;
+      updateSkinMatrices();
+      for (const k of Object.keys(glMeshes)) skinMesh(k);
+      updateStats();
+    }
+
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0.045, 0.06, 0.085, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+
+    const cosP = Math.cos(cam.pitch);
+    const eye = [
+      cam.tx + Math.sin(cam.yaw) * cosP * cam.dist,
+      cam.ty + Math.sin(cam.pitch) * cam.dist,
+      cam.tz + Math.cos(cam.yaw) * cosP * cam.dist
+    ];
+    const proj = perspective(38 * Math.PI / 180, w / h, 0.05, 50);
+    const view = lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]);
+    const mvp = mulMatCol(proj, view);
+
+    gl.useProgram(gridProgram);
+    gl.uniformMatrix4fv(gl.getUniformLocation(gridProgram, 'uMVP'), false, mvp);
+    gl.bindVertexArray(gridVao);
+    gl.drawArrays(gl.LINES, 0, gridCount);
+
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(uniforms.mvp, false, mvp);
+    gl.uniform3f(uniforms.camPos, eye[0], eye[1], eye[2]);
+    const shadeId = state.shading === 'wire' ? 2 : (state.shading === 'clay' ? 1 : 0);
+    gl.uniform1i(uniforms.shading, shadeId);
+    gl.uniform1f(uniforms.showHL, state.enableHighlight ? 1.0 : 0.0);
+    gl.uniform1i(uniforms.flipV, texturesMeta && texturesMeta.flipV ? 1 : 0);
+    gl.uniform1f(uniforms.normalYSign, -1.0);
+    gl.uniform1i(uniforms.diffuseMap, 0);
+    gl.uniform1i(uniforms.normalMap, 1);
+
+    const skinFallback = [0.68, 0.49, 0.38];
+    const normStr = shadeId === 1 ? 0.55 : 0.95;
+
+    // Draw body per submesh so scalp, hands, and torso each get their exact UV textures & muscular normal maps
+    drawItem('body', 0, { diffuse: 'nude_scalp', normal: 'nude_scalp_n', color: skinFallback, rough: 0.72, normalStrength: normStr }, shadeId);
+    drawItem('body', 1, { diffuse: 'nude_hand',  normal: 'nude_hand_n',  color: skinFallback, rough: 0.72, normalStrength: normStr }, shadeId);
+    drawItem('body', 2, { diffuse: 'nude_body',  normal: 'nude_body_n',  color: skinFallback, rough: 0.68, normalStrength: normStr }, shadeId);
+
+    const headKey = state.head === 'kliff' ? 'head_kliff' : (state.head === 'muskan' ? 'head_muskan' : 'head_myurdin');
+    drawItem(headKey, null, { diffuse: headKey, normal: headKey + '_n', color: skinFallback, rough: 0.72, normalStrength: normStr }, shadeId);
+    drawItem('tooth', null, { diffuse: 'tooth', normal: null, color: [0.85, 0.80, 0.74], rough: 0.25 }, shadeId);
+    drawItem('eye_left', null, { diffuse: 'eye', normal: null, color: [0.88, 0.88, 0.88], rough: 0.08, isEye: true, eyeCenterU: 0.48926 }, shadeId);
+    drawItem('eye_right', null, { diffuse: 'eye', normal: null, color: [0.88, 0.88, 0.88], rough: 0.08, isEye: true, eyeCenterU: 0.51074 }, shadeId);
+
+    if (state.showUnderwear) {
+      drawItem('underwear', null, { diffuse: null, normal: 'underwear_n', color: [0.14, 0.15, 0.18], rough: 0.88, normalStrength: normStr }, shadeId);
+    }
+
+    // Draw eyebrows with alpha blending (after opaque head)
+    const browKey = state.head === 'kliff' ? 'eyebrow_kliff' : 'eyebrow_myurdin';
+    if (shadeId !== 2) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+    }
+    drawItem(browKey, null, { diffuse: 'eyebrow', normal: null, color: [0.09, 0.06, 0.04], rough: 0.80, alpha: shadeId !== 2 }, shadeId);
+    if (shadeId !== 2) {
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    gl.bindVertexArray(null);
+    requestAnimationFrame(render);
+  }
+
+  // ---- Camera controls ----
+  let dragMode = null;
+  let lastX = 0, lastY = 0;
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('mousedown', e => {
+    dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragMode) return;
+    document.querySelectorAll('#camPresets .btn.active').forEach(b => b.classList.remove('active'));
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (dragMode === 'orbit') {
+      cam.yaw -= dx * 0.0085;
+      cam.pitch = Math.max(-1.25, Math.min(1.25, cam.pitch + dy * 0.0085));
+    } else {
+      const panSpeed = cam.dist * 0.0014;
+      const rightX = Math.cos(cam.yaw), rightZ = -Math.sin(cam.yaw);
+      cam.tx -= rightX * dx * panSpeed;
+      cam.tz -= rightZ * dx * panSpeed;
+      cam.ty += dy * panSpeed;
+    }
+  });
+  window.addEventListener('mouseup', () => { dragMode = null; });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.dist = Math.max(0.45, Math.min(7.0, cam.dist * (e.deltaY > 0 ? 1.1 : 0.91)));
+  }, { passive: false });
+  canvas.addEventListener('dblclick', () => setCameraPreset('front'));
+
+  function setCameraPreset(name) {
+    document.querySelectorAll('#camPresets .btn').forEach(b => b.classList.toggle('active', b.dataset.cam === name));
+    if (name === 'front')  cam = { yaw: Math.PI, pitch: 0.08, dist: 3.15, tx: 0, ty: 0.94, tz: 0 };
+    if (name === 'threeq') cam = { yaw: Math.PI - 0.65, pitch: 0.14, dist: 3.0, tx: 0, ty: 0.96, tz: 0 };
+    if (name === 'back')   cam = { yaw: 0.0, pitch: 0.10, dist: 2.9, tx: 0, ty: 1.0, tz: 0 };
+    if (name === 'side')   cam = { yaw: Math.PI / 2, pitch: 0.08, dist: 3.0, tx: 0, ty: 0.96, tz: 0 };
+    if (name === 'head')   cam = { yaw: Math.PI - 0.18, pitch: 0.04, dist: 0.72, tx: 0, ty: 1.67 * state.characterScale / DEFAULT_CHAR_SCALE, tz: -0.02 };
+  }
+
+  // ---- UI Builders ----
+  function buildGlobalControls() {
+    const host = document.getElementById('globalControls');
+    host.innerHTML = '';
+
+    const defs = [
+      { key: 'characterScale', label: 'Overall Height (CharacterScale)', min: 0.70, max: 1.50, step: 0.005, def: DEFAULT_CHAR_SCALE, note: 'Default Kliff vanilla = 1.02571' },
+      { key: 'headScale', label: 'Head Size (HeadScale)', min: 0.65, max: 1.30, step: 0.005, def: DEFAULT_HEAD_SCALE, note: 'Default Kliff vanilla = 0.92' }
+    ];
+
+    for (const d of defs) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="row-head">
+          <div>
+            <div class="row-label">${d.label}</div>
+            <div class="row-sub">${d.note}</div>
+          </div>
+          <button class="btn-xs" data-reset="${d.key}">Reset</button>
+        </div>
+        <div class="slider-row">
+          <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${state[d.key]}" data-range="${d.key}">
+          <input type="number" min="${d.min}" max="${d.max}" step="0.001" value="${state[d.key]}" data-num="${d.key}">
+        </div>`;
+      const rng = card.querySelector('input[type="range"]');
+      const num = card.querySelector('input[type="number"]');
+      const update = val => {
+        const v = Math.min(d.max, Math.max(d.min, Number(val) || d.def));
+        state[d.key] = v;
+        rng.value = v;
+        num.value = d.key === 'characterScale' ? v.toFixed(5) : v.toFixed(3);
+        skinDirty = true;
+      };
+      rng.addEventListener('input', () => update(rng.value));
+      num.addEventListener('change', () => update(num.value));
+      card.querySelector('[data-reset]').addEventListener('click', () => update(d.def));
+      host.appendChild(card);
+    }
+  }
+
+  function getGroupRepScale(def) {
+    const idx = groupRepIdx[def.id];
+    if (idx === undefined) return [1, 1, 1];
+    return state.boneScales[idx];
+  }
+
+  function applyGroupMultsToBones(def) {
+    const idxs = groupBoneIndices[def.id] || [];
+    const mults = state.groupMults[def.id] || [1, 1, 1];
+    for (const bi of idxs) {
+      const b0 = skeleton.bones[bi].brawlerScale;
+      const s = state.boneScales[bi];
+      for (let ax = 0; ax < 3; ax++) {
+        if (def.editableAxes.includes(ax)) {
+          s[ax] = Math.min(4.0, Math.max(0.1, +(b0[ax] * mults[ax]).toFixed(6)));
+        } else {
+          s[ax] = b0[ax];
+        }
+      }
+    }
+  }
+
+  function resetAllGroupMults() {
+    for (const def of GROUP_DEFS) {
+      state.groupMults[def.id] = [1, 1, 1];
+    }
+  }
+
+  function getMirrorBoneName(name) {
+    if (/^Bip01 L /.test(name)) {
+      let r = name.replace(/^Bip01 L /, 'Bip01 R ');
+      if (/Calf_Back_L/.test(r)) r = r.replace('Calf_Back_L', 'Calf_Back_R');
+      else if (/Calf_Back_R/.test(r)) r = r.replace('Calf_Back_R', 'Calf_Back_L');
+      return r;
+    }
+    return null;
+  }
+
+  function setGroupAxisScale(def, groupAxes, targetAbsVal) {
+    const repIdx = groupRepIdx[def.id];
+    if (repIdx === undefined) return;
+    const mults = state.groupMults[def.id] || (state.groupMults[def.id] = [1, 1, 1]);
+    if (groupAxes.length === 1) {
+      const ax = groupAxes[0];
+      if (!def.editableAxes.includes(ax)) return;
+      const repBase = skeleton.bones[repIdx].brawlerScale[ax] || 1.0;
+      const clamped = Math.min(4.0, Math.max(0.1, Number(targetAbsVal) || repBase));
+      mults[ax] = clamped / repBase;
+    } else {
+      const repBase = skeleton.bones[repIdx].brawlerScale[def.repAxis] || 1.0;
+      const clamped = Math.min(4.0, Math.max(0.1, Number(targetAbsVal) || repBase));
+      const newRepMult = clamped / repBase;
+      const oldRepMult = mults[def.repAxis] || 1.0;
+      const factor = newRepMult / oldRepMult;
+      for (const ax of groupAxes) {
+        if (!def.editableAxes.includes(ax)) continue;
+        mults[ax] *= factor;
+      }
+    }
+    applyGroupMultsToBones(def);
+    skinDirty = true;
+  }
+
+  function isGroupModified(def) {
+    for (const bi of groupBoneIndices[def.id]) {
+      const b0 = skeleton.bones[bi].brawlerScale;
+      const sc = state.boneScales[bi];
+      if (Math.abs(sc[0] - b0[0]) > 1e-4 || Math.abs(sc[1] - b0[1]) > 1e-4 || Math.abs(sc[2] - b0[2]) > 1e-4) return true;
+    }
+    return false;
+  }
+
+  function buildGroupControls() {
+    const host = document.getElementById('groupControls');
+    host.innerHTML = '';
+
+    for (const def of GROUP_DEFS) {
+      const idxs = groupBoneIndices[def.id] || [];
+      if (idxs.length === 0) continue;
+      const rep = getGroupRepScale(def);
+      const primaryAxes = def.primary === 'xyz' ? [0, 1, 2] : (def.primary === 'yz' ? [1, 2] : [def.repAxis]);
+      const pVal = rep[def.repAxis];
+
+      const card = document.createElement('div');
+      card.className = 'card' + (isGroupModified(def) ? ' modified' : '');
+      card.dataset.gid = def.id;
+      const expandLabel = def.editableAxes.length === 3 ? 'XYZ' : 'Axes';
+
+      const axisRowsHtml = def.editableAxes.map(a => {
+        const cls = a === 0 ? 'x' : (a === 1 ? 'y' : 'z');
+        const lbl = def.axisLabels[a] || cls.toUpperCase();
+        return `
+          <div class="slider-row axis">
+            <span class="axis-tag ${cls}">${lbl}</span>
+            <input type="range" min="0.4" max="3.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-range="${a}">
+            <input type="number" min="0.1" max="4.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-num="${a}">
+          </div>`;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="row-head">
+          <div>
+            <div class="row-label">${def.label} <span class="badge">${idxs.length}</span></div>
+            <div class="row-sub">${def.note}</div>
+          </div>
+          <div class="row-actions">
+            <button class="btn-xs" data-expand="1">${expandLabel}</button>
+            <button class="btn-xs" data-reset="1">Reset</button>
+          </div>
+        </div>
+        <div class="slider-row">
+          <input type="range" min="${def.min}" max="${def.max}" step="0.01" value="${pVal.toFixed(3)}" data-role="main-range">
+          <input type="number" min="0.1" max="4.0" step="0.01" value="${pVal.toFixed(3)}" data-role="main-num">
+        </div>
+        <div class="axis-panel">${axisRowsHtml}</div>`;
+
+      const syncCardUI = () => {
+        const r = getGroupRepScale(def);
+        card.querySelector('[data-role="main-range"]').value = r[def.repAxis].toFixed(3);
+        card.querySelector('[data-role="main-num"]').value = r[def.repAxis].toFixed(3);
+        for (const a of def.editableAxes) {
+          card.querySelector(`[data-axis-range="${a}"]`).value = r[a].toFixed(3);
+          card.querySelector(`[data-axis-num="${a}"]`).value = r[a].toFixed(3);
+        }
+        card.classList.toggle('modified', isGroupModified(def));
+      };
+
+      const mainRange = card.querySelector('[data-role="main-range"]');
+      const mainNum = card.querySelector('[data-role="main-num"]');
+      mainRange.addEventListener('input', () => { setGroupAxisScale(def, primaryAxes, mainRange.value); syncCardUI(); });
+      mainNum.addEventListener('change', () => { setGroupAxisScale(def, primaryAxes, mainNum.value); syncCardUI(); });
+
+      for (const a of def.editableAxes) {
+        const ar = card.querySelector(`[data-axis-range="${a}"]`);
+        const an = card.querySelector(`[data-axis-num="${a}"]`);
+        ar.addEventListener('input', () => { setGroupAxisScale(def, [a], ar.value); syncCardUI(); });
+        an.addEventListener('change', () => { setGroupAxisScale(def, [a], an.value); syncCardUI(); });
+      }
+
+      const panel = card.querySelector('.axis-panel');
+      card.querySelector('[data-expand]').addEventListener('click', () => panel.classList.toggle('open'));
+      card.querySelector('[data-reset]').addEventListener('click', () => {
+        state.groupMults[def.id] = [1, 1, 1];
+        applyGroupMultsToBones(def);
+        skinDirty = true;
+        syncCardUI();
+      });
+
+      card.addEventListener('mouseenter', () => {
+        state.highlightGroupId = def.id;
+        updateHighlights();
+      });
+      card.addEventListener('mouseleave', () => {
+        if (state.highlightGroupId === def.id) {
+          state.highlightGroupId = null;
+          updateHighlights();
+        }
+      });
+
+      host.appendChild(card);
+    }
+  }
+
+  function serializeOverrides() {
+    const out = {};
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      const b = skeleton.bones[i];
+      if (b.pomIdx < 0 || b.isHeadBone) continue;
+      const sc = state.boneScales[i];
+      const s0 = b.brawlerScale;
+      if (Math.abs(sc[0] - s0[0]) > 1e-5 || Math.abs(sc[1] - s0[1]) > 1e-5 || Math.abs(sc[2] - s0[2]) > 1e-5) {
+        out[b.name] = [+sc[0].toFixed(6), +sc[1].toFixed(6), +sc[2].toFixed(6)];
+      }
+    }
+    return out;
+  }
+
+  async function refreshPresets() {
+    const presets = await invoke('list_presets_cmd');
+    const host = document.getElementById('presetList');
+    host.innerHTML = '';
+    if (!presets || presets.length === 0) {
+      host.innerHTML = '<div class="row-sub" style="padding:4px 0;">No saved presets yet. Use Import... to load v1.json!</div>';
+      return;
+    }
+    for (const p of presets) {
+      const el = document.createElement('div');
+      el.className = 'preset-item';
+      el.innerHTML = `
+        <div>
+          <div class="row-label" style="font-size:12px;">${p.name}</div>
+          <div class="row-sub">H=${Number(p.characterScale).toFixed(3)} Head=${Number(p.headScale).toFixed(2)} &bull; ${Object.keys(p.boneScales || {}).length} muscle tweaks</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          <button class="btn-xs" data-load="1">Load</button>
+          <button class="btn-xs btn-danger" data-del="1">Del</button>
+        </div>`;
+      el.querySelector('[data-load]').addEventListener('click', () => {
+        state.characterScale = Number(p.characterScale) || DEFAULT_CHAR_SCALE;
+        state.headScale = Number(p.headScale) || DEFAULT_HEAD_SCALE;
+        state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
+        resetAllGroupMults();
+        for (const [bn, arr] of Object.entries(p.boneScales || {})) {
+          const bi = boneNameToIdx.get(bn);
+          if (bi !== undefined && Array.isArray(arr) && arr.length === 3) {
+            state.boneScales[bi] = [Number(arr[0]), Number(arr[1]), Number(arr[2])];
+          }
+        }
+        // Enforce L -> R mirror multiplier symmetry on loaded preset
+        for (let i = 0; i < skeleton.bones.length; i++) {
+          const lb = skeleton.bones[i];
+          const rName = getMirrorBoneName(lb.name);
+          if (!rName) continue;
+          const ri = boneNameToIdx.get(rName);
+          if (ri === undefined) continue;
+          const rb = skeleton.bones[ri];
+          for (let ax = 0; ax < 3; ax++) {
+            const mult = state.boneScales[i][ax] / (lb.brawlerScale[ax] || 1.0);
+            state.boneScales[ri][ax] = Math.min(4.0, Math.max(0.1, +(rb.brawlerScale[ax] * mult).toFixed(6)));
+          }
+        }
+        // Derive groupMults cleanly from representative bone vs vanilla brawlerScale
+        for (const def of GROUP_DEFS) {
+          const repIdx = groupRepIdx[def.id];
+          if (repIdx === undefined) continue;
+          const b0 = skeleton.bones[repIdx].brawlerScale;
+          const sc = state.boneScales[repIdx];
+          state.groupMults[def.id] = [
+            sc[0] / (b0[0] || 1.0),
+            sc[1] / (b0[1] || 1.0),
+            sc[2] / (b0[2] || 1.0)
+          ];
+        }
+        buildGlobalControls();
+        buildGroupControls();
+        skinDirty = true;
+      });
+      el.querySelector('[data-del]').addEventListener('click', async () => {
+        await invoke('delete_preset_cmd', { id: p.id });
+        refreshPresets();
+      });
+      host.appendChild(el);
+    }
+  }
+
+  // ---- Wire Controls ----
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.querySelectorAll('.tab-body').forEach(tb => tb.classList.toggle('active', tb.id === `tab-${tab.dataset.tab}`));
+    });
+  });
+
+  function setActiveHead(headKey) {
+    if (!HEAD_INFO[headKey]) return;
+    state.head = headKey;
+    document.querySelectorAll('#headSwitcher .btn').forEach(b => b.classList.toggle('active', b.dataset.head === headKey));
+    document.querySelectorAll('#exportHeadSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.head === headKey));
+    const meta = document.getElementById('exportHeadMeta');
+    if (meta) meta.textContent = HEAD_INFO[headKey].id;
+    skinDirty = true;
+  }
+
+  document.querySelectorAll('#headSwitcher .btn').forEach(btn => {
+    btn.addEventListener('click', () => setActiveHead(btn.dataset.head));
+  });
+  document.querySelectorAll('#exportHeadSeg .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => setActiveHead(btn.dataset.head));
+  });
+
+  document.querySelectorAll('#compareSwitcher .btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.previewMode = btn.dataset.mode;
+      document.querySelectorAll('#compareSwitcher .btn').forEach(b => b.classList.toggle('active', b === btn));
+      skinDirty = true;
+    });
+  });
+
+  document.querySelectorAll('#shadingSwitcher [data-shade]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.shading = btn.dataset.shade;
+      document.querySelectorAll('#shadingSwitcher [data-shade]').forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  document.getElementById('toggleUW').addEventListener('click', e => {
+    state.showUnderwear = !state.showUnderwear;
+    e.currentTarget.classList.toggle('active', state.showUnderwear);
+  });
+
+  document.getElementById('toggleHL').addEventListener('click', e => {
+    state.enableHighlight = !state.enableHighlight;
+    e.currentTarget.classList.toggle('active', state.enableHighlight);
+  });
+
+  document.querySelectorAll('#camPresets .btn').forEach(btn => {
+    btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+  });
+
+  document.getElementById('btnResetGlobal').addEventListener('click', () => {
+    state.characterScale = DEFAULT_CHAR_SCALE;
+    state.headScale = DEFAULT_HEAD_SCALE;
+    buildGlobalControls();
+    skinDirty = true;
+  });
+
+  function resetToVanillaBrawler() {
+    state.characterScale = DEFAULT_CHAR_SCALE;
+    state.headScale = DEFAULT_HEAD_SCALE;
+    state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
+    resetAllGroupMults();
+    buildGlobalControls();
+    buildGroupControls();
+    skinDirty = true;
+  }
+
+  document.getElementById('btnResetAllGroups').addEventListener('click', () => {
+    state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
+    resetAllGroupMults();
+    buildGroupControls();
+    skinDirty = true;
+  });
+
+  document.getElementById('btnQuickBrawler').addEventListener('click', resetToVanillaBrawler);
+
+  function applyLoadedPreset(p) {
+    state.characterScale = Number(p.characterScale) || DEFAULT_CHAR_SCALE;
+    state.headScale = Number(p.headScale) || DEFAULT_HEAD_SCALE;
+    state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
+    resetAllGroupMults();
+    for (const [bn, arr] of Object.entries(p.boneScales || {})) {
+      const bi = boneNameToIdx.get(bn);
+      if (bi !== undefined && Array.isArray(arr) && arr.length === 3) {
+        state.boneScales[bi] = [Number(arr[0]), Number(arr[1]), Number(arr[2])];
+      }
+    }
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      const lb = skeleton.bones[i];
+      const rName = getMirrorBoneName(lb.name);
+      if (!rName) continue;
+      const ri = boneNameToIdx.get(rName);
+      if (ri === undefined) continue;
+      const rb = skeleton.bones[ri];
+      for (let ax = 0; ax < 3; ax++) {
+        const mult = state.boneScales[i][ax] / (lb.brawlerScale[ax] || 1.0);
+        state.boneScales[ri][ax] = Math.min(4.0, Math.max(0.1, +(rb.brawlerScale[ax] * mult).toFixed(6)));
+      }
+    }
+    for (const def of GROUP_DEFS) {
+      const repIdx = groupRepIdx[def.id];
+      if (repIdx === undefined) continue;
+      const b0 = skeleton.bones[repIdx].brawlerScale;
+      const sc = state.boneScales[repIdx];
+      state.groupMults[def.id] = [
+        sc[0] / (b0[0] || 1.0),
+        sc[1] / (b0[1] || 1.0),
+        sc[2] / (b0[2] || 1.0)
+      ];
+    }
+    buildGlobalControls();
+    buildGroupControls();
+    skinDirty = true;
+  }
+
+  document.getElementById('btnSavePreset').addEventListener('click', async () => {
+    const name = document.getElementById('presetNameInput').value.trim();
+    if (!name) return alert('Enter a preset name first.');
+    try {
+      await invoke('save_preset_cmd', {
+        name,
+        characterScale: state.characterScale,
+        headScale: state.headScale,
+        boneScales: serializeOverrides()
+      });
+      document.getElementById('presetNameInput').value = '';
+      refreshPresets();
+    } catch (err) {
+      alert('Failed to save preset: ' + err);
+    }
+  });
+
+  document.getElementById('btnImportPreset').addEventListener('click', async () => {
+    if (!dialog) return;
+    try {
+      const picked = await dialog.open({
+        title: 'Import Body Preset JSON',
+        multiple: false,
+        filters: [{ name: 'JSON Preset', extensions: ['json'] }]
+      });
+      if (!picked) return;
+      const preset = await invoke('import_preset_file_cmd', { path: picked, saveToLibrary: true });
+      applyLoadedPreset(preset);
+      refreshPresets();
+    } catch (err) {
+      alert('Failed to import preset: ' + err);
+    }
+  });
+
+  document.getElementById('btnExportPreset').addEventListener('click', async () => {
+    if (!dialog) return;
+    try {
+      const suggested = (document.getElementById('presetNameInput').value.trim() || 'custom_preset') + '.json';
+      const target = await dialog.save({
+        title: 'Export Current Body Preset JSON',
+        defaultPath: suggested,
+        filters: [{ name: 'JSON Preset', extensions: ['json'] }]
+      });
+      if (!target) return;
+      await invoke('export_preset_file_cmd', {
+        path: target,
+        preset: {
+          name: document.getElementById('presetNameInput').value.trim() || 'Custom Preset',
+          characterScale: state.characterScale,
+          headScale: state.headScale,
+          boneScales: serializeOverrides()
+        }
+      });
+    } catch (err) {
+      alert('Failed to export preset: ' + err);
+    }
+  });
+
+  function syncPathDisplays() {
+    const gp = appState.settings.gamePath || '';
+    const dp = appState.settings.dmmModsPath || '';
+
+    const setBox = (id, val, emptyMsg) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = val || emptyMsg;
+      el.classList.toggle('empty', !val);
+    };
+
+    setBox('setupGamePath', gp, 'Not detected — click Browse to select Crimson Desert folder');
+    setBox('setupDmmPath', dp, 'Not configured (you can still export standalone .zip files)');
+    setBox('setGamePath', gp, 'Not set');
+    setBox('setDmmPath', dp, 'Not configured');
+    setBox('setAppDataPath', appState.appDataDir || '', 'Unavailable');
+
+    const cacheInfo = document.getElementById('setCacheInfo');
+    if (cacheInfo) {
+      cacheInfo.textContent = appState.cacheMeta
+        ? `Cache v${appState.cacheMeta.cacheVersion} extracted ${appState.cacheMeta.extractedAt}`
+        : 'Cache not extracted yet.';
+    }
+
+    const dmmNote = document.getElementById('dmmTargetNote');
+    const optWriteDmm = document.getElementById('optWriteDmm');
+    if (dmmNote) {
+      if (dp) {
+        dmmNote.textContent = 'Target: ' + dp;
+      } else {
+        dmmNote.innerHTML = 'Not configured — <a href="#" id="linkPickDmm" style="color:#fbbf24;">Pick folder...</a>';
+        const lnk = document.getElementById('linkPickDmm');
+        if (lnk) lnk.addEventListener('click', async e => { e.preventDefault(); await pickDmmFolder(); });
+      }
+    }
+    if (optWriteDmm && !dp) optWriteDmm.checked = false;
+  }
+
+  async function pickGameFolder() {
+    if (!dialog) return null;
+    const picked = await dialog.open({
+      title: 'Select Crimson Desert Install Folder (containing 0009/)',
+      directory: true,
+      multiple: false
+    });
+    if (!picked) return null;
+    try {
+      const cfg = await invoke('save_settings', {
+        gamePath: picked,
+        dmmModsPath: appState.settings.dmmModsPath
+      });
+      appState.settings = cfg;
+      syncPathDisplays();
+      return picked;
+    } catch (err) {
+      alert(String(err));
+      return null;
+    }
+  }
+
+  async function pickDmmFolder() {
+    if (!dialog) return null;
+    const picked = await dialog.open({
+      title: 'Select Definitive Mod Manager (DMM) mods Folder',
+      directory: true,
+      multiple: false
+    });
+    if (!picked) return null;
+    try {
+      const cfg = await invoke('save_settings', {
+        gamePath: appState.settings.gamePath,
+        dmmModsPath: picked
+      });
+      appState.settings = cfg;
+      document.getElementById('optWriteDmm').checked = true;
+      syncPathDisplays();
+      return picked;
+    } catch (err) {
+      alert(String(err));
+      return null;
+    }
+  }
+
+  async function autoDetectGame() {
+    const found = await invoke('detect_game_path_cmd');
+    if (found) {
+      const cfg = await invoke('save_settings', {
+        gamePath: found,
+        dmmModsPath: appState.settings.dmmModsPath
+      });
+      appState.settings = cfg;
+      syncPathDisplays();
+    } else {
+      alert('Could not auto-detect Crimson Desert in Steam libraries. Please click Browse... to select your install folder.');
+    }
+  }
+
+  document.getElementById('btnSetupDetect').addEventListener('click', autoDetectGame);
+  document.getElementById('btnSetDetectGame').addEventListener('click', autoDetectGame);
+  document.getElementById('btnSetupBrowseGame').addEventListener('click', pickGameFolder);
+  document.getElementById('btnSetBrowseGame').addEventListener('click', pickGameFolder);
+  document.getElementById('btnSetupBrowseDmm').addEventListener('click', pickDmmFolder);
+  document.getElementById('btnSetBrowseDmm').addEventListener('click', pickDmmFolder);
+
+  const clearDmm = async () => {
+    const cfg = await invoke('save_settings', {
+      gamePath: appState.settings.gamePath,
+      dmmModsPath: null
+    });
+    appState.settings = cfg;
+    syncPathDisplays();
+  };
+  document.getElementById('btnSetupClearDmm').addEventListener('click', clearDmm);
+  document.getElementById('btnSetClearDmm').addEventListener('click', clearDmm);
+
+  document.getElementById('btnOpenDmm').addEventListener('click', () => {
+    if (appState.settings.dmmModsPath) invoke('open_folder_cmd', { path: appState.settings.dmmModsPath });
+  });
+  document.getElementById('btnOpenPresets').addEventListener('click', () => {
+    if (appState.presetsDir) invoke('open_folder_cmd', { path: appState.presetsDir });
+  });
+  document.getElementById('btnOpenExports').addEventListener('click', () => {
+    if (appState.exportsDir) invoke('open_folder_cmd', { path: appState.exportsDir });
+  });
+
+  async function runExtraction(isSetup) {
+    const gp = appState.settings.gamePath;
+    if (!gp) {
+      alert('Please select your Crimson Desert install folder first.');
+      return;
+    }
+    const btn = document.getElementById(isSetup ? 'btnSetupExtract' : 'btnReextract');
+    const wrap = document.getElementById(isSetup ? 'setupProgressWrap' : 'settingsExtractProgress');
+    const bar = document.getElementById(isSetup ? 'setupProgBar' : 'setProgBar');
+    const txt = document.getElementById(isSetup ? 'setupProgText' : 'setProgText');
+    const errEl = document.getElementById('setupError');
+
+    btn.disabled = true;
+    wrap.style.display = 'block';
+    bar.style.width = '2%';
+    txt.textContent = 'Starting extraction...';
+    if (isSetup && errEl) { errEl.className = 'gen-status'; errEl.textContent = ''; }
+
+    try {
+      const meta = await invoke('extract_game_assets', { gamePath: gp });
+      appState.cacheReady = true;
+      appState.cacheMeta = meta;
+      syncPathDisplays();
+      if (isSetup) {
+        document.getElementById('setupModal').classList.remove('open');
+      }
+      await loadCached3DAssets();
+    } catch (err) {
+      const msg = String(err);
+      if (isSetup && errEl) {
+        errEl.className = 'gen-status err';
+        errEl.textContent = 'Extraction failed: ' + msg;
+      } else {
+        alert('Re-extraction failed: ' + msg);
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('btnSetupExtract').addEventListener('click', () => runExtraction(true));
+  document.getElementById('btnReextract').addEventListener('click', () => runExtraction(false));
+
+  document.getElementById('btnGenerateMod').addEventListener('click', async () => {
+    const btn = document.getElementById('btnGenerateMod');
+    const st = document.getElementById('genStatus');
+    const installToDmm = document.getElementById('optWriteDmm').checked;
+    const exportZip = document.getElementById('optZip').checked;
+    const saveAs = document.getElementById('optSaveAs').checked;
+    const appendSuffix = document.getElementById('optSuffix').checked;
+    const prefix = document.getElementById('modPrefixInput').value;
+
+    let zipOutputPath = null;
+    if (exportZip && saveAs && dialog) {
+      const spec = HEAD_INFO[state.head];
+      const baseName = (appendSuffix ? `${prefix} - ${spec.label}` : prefix)
+        .trim().replace(/\s+-\s+/g, '_').replace(/\s+/g, '_') + '.zip';
+      const picked = await dialog.save({
+        title: 'Save Mod .zip Archive',
+        defaultPath: baseName,
+        filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+      });
+      if (!picked) return;
+      zipOutputPath = picked;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    st.className = 'gen-status';
+    st.textContent = '';
+
+    try {
+      const g = await invoke('generate_mod_cmd', {
+        req: {
+          modPrefix: prefix,
+          variant: state.head,
+          characterScale: state.characterScale,
+          headScale: state.headScale,
+          boneScales: serializeOverrides(),
+          minimalClothing: document.getElementById('optMinimal').checked,
+          appendVariantSuffix: appendSuffix,
+          installToDmm,
+          exportZip,
+          zipOutputPath
+        }
+      });
+      const lines = [
+        `SUCCESS! ${g.modName}`,
+        `Slot: ${g.nudePrefab} | ${g.fileCount} files | ${g.modifiedBones} muscle tweak(s)`,
+        `Height: ${g.characterScale} | HeadScale: ${g.headScale}`
+      ];
+      if (g.dmmFolder) lines.push(`DMM: ${g.dmmFolder}`);
+      if (g.zipPath) lines.push(`ZIP: ${g.zipPath}`);
+      lines.push(`\nIn DMM, refresh and enable ONLY ONE Kliff appearance mod at a time.`);
+      st.className = 'gen-status ok';
+      st.textContent = lines.join('\n');
+    } catch (err) {
+      st.className = 'gen-status err';
+      st.textContent = `Error: ${err}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Generate Single Mod';
+    }
+  });
+
+  function uploadTextures(meta, binBuf) {
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    for (const [key, t] of Object.entries(meta.textures)) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const view = new Uint8Array(binBuf, t.offset, t.byteLength);
+      if (t.format === 'RG8') {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, t.width, t.height, 0, gl.RG, gl.UNSIGNED_BYTE, view);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, t.width, t.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, view);
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const wrap = (key === 'eyebrow' || key === 'eye') ? gl.CLAMP_TO_EDGE : gl.REPEAT;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      glTextures[key] = tex;
+    }
+  }
+
+  function disposeGpuAssets() {
+    for (const key of Object.keys(glTextures)) {
+      gl.deleteTexture(glTextures[key]);
+      delete glTextures[key];
+    }
+    for (const key of Object.keys(glMeshes)) {
+      const gm = glMeshes[key];
+      gl.deleteBuffer(gm.posBuf);
+      gl.deleteBuffer(gm.nrmBuf);
+      gl.deleteBuffer(gm.hlBuf);
+      gl.deleteBuffer(gm.uvBuf);
+      gl.deleteBuffer(gm.idxBuf);
+      gl.deleteBuffer(gm.wireIdxBuf);
+      gl.deleteVertexArray(gm.vao);
+      delete glMeshes[key];
+    }
+    meshesRaw = {};
+  }
+
+  function toArrayBuffer(res) {
+    if (res instanceof ArrayBuffer) return res;
+    if (ArrayBuffer.isView(res)) {
+      return res.buffer.slice(res.byteOffset, res.byteOffset + res.byteLength);
+    }
+    return new Uint8Array(res).buffer;
+  }
+
+  async function loadCached3DAssets() {
+    document.getElementById('loadingOverlay').style.display = 'flex';
+    document.getElementById('loadingMsg').textContent = 'Loading cached 3D meshes, 423-bone rig & textures...';
+
+    try {
+      const [skData, mMeta, mBinRaw, tMeta, tBinRaw] = await Promise.all([
+        invoke('get_asset_json', { name: 'skeleton.json' }),
+        invoke('get_asset_json', { name: 'meshes_meta.json' }),
+        invoke('get_asset_binary', { name: 'meshes.bin' }),
+        invoke('get_asset_json', { name: 'textures_meta.json' }),
+        invoke('get_asset_binary', { name: 'textures.bin' })
+      ]);
+
+      disposeGpuAssets();
+      boneNameToIdx = new Map();
+      groupBoneIndices = {};
+      groupRepIdx = {};
+
+      skeleton = skData;
+      meshesMeta = mMeta;
+      const binBuf = toArrayBuffer(mBinRaw);
+      texturesMeta = tMeta;
+      const texBinBuf = toArrayBuffer(tBinRaw);
+
+      uploadTextures(texturesMeta, texBinBuf);
+
+      skinMats = [];
+      for (let i = 0; i < skeleton.bones.length; i++) skinMats.push(new Float64Array(16));
+
+      skeleton.bones.forEach((b, i) => boneNameToIdx.set(b.name, i));
+      state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
+      resetAllGroupMults();
+
+      for (const def of GROUP_DEFS) {
+        groupBoneIndices[def.id] = [];
+        for (let i = 0; i < skeleton.bones.length; i++) {
+          const b = skeleton.bones[i];
+          if (b.pomIdx < 0 || b.isHeadBone) continue;
+          if (def.match(b.name)) groupBoneIndices[def.id].push(i);
+        }
+        groupRepIdx[def.id] = boneNameToIdx.has(def.repBone)
+          ? boneNameToIdx.get(def.repBone)
+          : groupBoneIndices[def.id][0];
+      }
+
+      for (const [key, m] of Object.entries(meshesMeta.meshes)) {
+        const pos = new Float32Array(binBuf, m.posOffset, m.vertCount * 3);
+        const uv = new Float32Array(binBuf, m.uvOffset, m.vertCount * 2);
+        const bones = new Int16Array(binBuf, m.bonesOffset, m.vertCount * 6);
+        const weights = new Float32Array(binBuf, m.weightsOffset, m.vertCount * 6);
+        const indices = new Uint32Array(binBuf, m.indicesOffset, m.idxCount);
+        const weldGroups = buildWeldGroups(pos, m.vertCount);
+        meshesRaw[key] = { pos, uv, bones, weights, indices, vertCount: m.vertCount, idxCount: m.idxCount, weldGroups };
+
+        const curPos = new Float32Array(m.vertCount * 3);
+        const curNrm = new Float32Array(m.vertCount * 3);
+        const curHl = new Float32Array(m.vertCount);
+        const groupNrm = new Float32Array(weldGroups.groupCount * 3);
+        const wireIdx = buildWireIndices(indices);
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+
+        const posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, curPos, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+        const nrmBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, nrmBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, curNrm, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+        const hlBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, hlBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, curHl, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+
+        const uvBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
+
+        const idxBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+
+        const wireIdxBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireIdxBuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wireIdx, gl.STATIC_DRAW);
+
+        gl.bindVertexArray(null);
+        glMeshes[key] = {
+          vao, posBuf, nrmBuf, hlBuf, uvBuf, idxBuf, idxCount: indices.length,
+          wireIdxBuf, wireIdxCount: wireIdx.length,
+          submeshes: m.submeshes,
+          curPos, curNrm, curHl, groupNrm
+        };
+      }
+
+      buildGlobalControls();
+      buildGroupControls();
+      refreshPresets();
+
+      skinDirty = true;
+      document.getElementById('loadingOverlay').style.display = 'none';
+      if (!assetsLoaded) {
+        assetsLoaded = true;
+        requestAnimationFrame(render);
+      }
+    } catch (err) {
+      document.getElementById('loadingMsg').textContent = 'Failed to load 3D assets: ' + (err.message || err);
+      console.error(err);
+    }
+  }
+
+  async function init() {
+    try {
+      program = createProgram(VS, FS);
+      gridProgram = createProgram(GRID_VS, GRID_FS);
+      uniforms = {
+        mvp: gl.getUniformLocation(program, 'uMVP'),
+        camPos: gl.getUniformLocation(program, 'uCamPos'),
+        baseColor: gl.getUniformLocation(program, 'uBaseColor'),
+        roughness: gl.getUniformLocation(program, 'uRoughness'),
+        shading: gl.getUniformLocation(program, 'uShading'),
+        showHL: gl.getUniformLocation(program, 'uShowHL'),
+        flipV: gl.getUniformLocation(program, 'uFlipV'),
+        normalYSign: gl.getUniformLocation(program, 'uNormalYSign'),
+        diffuseMap: gl.getUniformLocation(program, 'uDiffuseMap'),
+        normalMap: gl.getUniformLocation(program, 'uNormalMap'),
+        useDiffuse: gl.getUniformLocation(program, 'uUseDiffuse'),
+        useNormal: gl.getUniformLocation(program, 'uUseNormal'),
+        normalStrength: gl.getUniformLocation(program, 'uNormalStrength'),
+        alphaCutout: gl.getUniformLocation(program, 'uAlphaCutout'),
+        isEye: gl.getUniformLocation(program, 'uIsEye'),
+        eyeCenterU: gl.getUniformLocation(program, 'uEyeCenterU')
+      };
+      buildGrid();
+
+      if (!invoke) {
+        document.getElementById('loadingMsg').textContent = 'Tauri runtime bridge not found. Launch the desktop app executable.';
+        return;
+      }
+
+      if (listen) {
+        await listen('extraction-progress', ev => {
+          const p = ev.payload || {};
+          const pct = Math.max(0, Math.min(100, p.percent || 0));
+          const msg = `[${pct}%] ${p.stage || ''} — ${p.detail || ''}`;
+          for (const [bId, tId] of [['setupProgBar', 'setupProgText'], ['setProgBar', 'setProgText']]) {
+            const b = document.getElementById(bId);
+            const t = document.getElementById(tId);
+            if (b) b.style.width = pct + '%';
+            if (t) t.textContent = msg;
+          }
+        });
+      }
+
+      appState = await invoke('get_app_state');
+      if (appState.settings.dmmModsPath) {
+        document.getElementById('optWriteDmm').checked = true;
+      }
+      syncPathDisplays();
+
+      if (appState.cacheReady) {
+        await loadCached3DAssets();
+      } else {
+        document.getElementById('loadingOverlay').style.display = 'none';
+        document.getElementById('setupModal').classList.add('open');
+      }
+    } catch (err) {
+      document.getElementById('loadingMsg').textContent = 'Startup error: ' + (err.message || err);
+      console.error(err);
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
