@@ -9,7 +9,7 @@ the shared Next.js/shadcn/Tailwind/phone-first web-console rules, **this file ho
 - **Not used here:** Next.js, shadcn/ui, Base UI, Tailwind 4, `lucide-react`, `motion`, or
   `react-bits`. Keep zero runtime JS dependencies and zero build step for `frontend/index.html`.
 - **Target viewports:** Windows desktop **`1440x900`** (primary) and **`1280x800`** (compact
-  laptop; viewport HUD must stay single-row without wrapping), minimum usable **`1024x700`**.
+  laptop; viewport HUD must stay single-row without wrapping), minimum usable **`1080x720`**.
   Phone layouts (`390x844`) are out of scope for this Windows desktop 3D studio.
 - **Theme:** Obsidian/slate dark studio theme with amber primary accent (CSS custom properties in
   `frontend/index.html` `:root`: `--bg`, `--panel`, `--panel-2`, `--border`, `--text`, `--muted`,

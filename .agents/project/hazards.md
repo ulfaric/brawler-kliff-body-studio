@@ -17,8 +17,6 @@ Repository- and Windows-specific traps. See the shared VeilNet `hazards.md` for 
   the header stores `lodCount` pairs of `(u32, u32)` where offsets/sizes for raw multi-LOD meshes
   like `cd_m0001_00_muscan_head_0001.pac` (`234,189` B, 4 LODs) must be interpreted accurately before
   patching any vertex buffer.
-- **Trailing whitespace in patched `pac_xml`:** trim trailing blank whitespace lines before closing
-  `</Vector>` tags to keep byte-exact XML output.
 
 ## Character mesh compatibility
 
