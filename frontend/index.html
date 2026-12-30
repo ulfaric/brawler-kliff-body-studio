@@ -2128,7 +2128,16 @@
       if (seq !== refreshPresetsSeq) return;
       lastPresets = presets || [];
       if (deletingPresetId !== null) return;
-      renderPresetList(lastPresets);
+      const host = document.getElementById('presetList');
+      const active = document.activeElement;
+      let focusTarget = null;
+      if (host && active && host.contains(active) && active.dataset.presetAction) {
+        const row = active.closest('.preset-item');
+        if (row && row.dataset.presetId) {
+          focusTarget = { action: active.dataset.presetAction, id: row.dataset.presetId };
+        }
+      }
+      renderPresetList(lastPresets, focusTarget);
     } catch (err) {
       if (seq !== refreshPresetsSeq) return;
       showToast('Failed to load presets: ' + err, 'err');
@@ -2155,6 +2164,14 @@
     }
 
     let pendingFocusEl = null;
+    const matchFocus = (action, id, btn) => {
+      if (!focusTarget) return;
+      if (focusTarget.action === action && focusTarget.id === id) pendingFocusEl = btn;
+      if (action === 'cancel' && focusTarget.cancelFor === id) pendingFocusEl = btn;
+      if (action === 'confirm' && focusTarget.confirmFor === id) pendingFocusEl = btn;
+      if (action === 'del' && focusTarget.delFor === id) pendingFocusEl = btn;
+    };
+
     for (const p of presets) {
       const el = document.createElement('div');
       el.className = 'preset-item';
@@ -2179,11 +2196,13 @@
         const confirmBtn = document.createElement('button');
         confirmBtn.type = 'button';
         confirmBtn.className = 'btn-xs btn-danger-solid';
+        confirmBtn.dataset.presetAction = 'confirm';
         confirmBtn.textContent = 'Confirm';
         confirmBtn.disabled = deletingPresetId === p.id;
         const cancelBtn = document.createElement('button');
         cancelBtn.type = 'button';
         cancelBtn.className = 'btn-xs';
+        cancelBtn.dataset.presetAction = 'cancel';
         cancelBtn.textContent = 'Cancel';
         cancelBtn.disabled = deletingPresetId === p.id;
         confirmBtn.addEventListener('click', async () => {
@@ -2224,12 +2243,13 @@
           renderPresetList(lastPresets, { delFor: p.id });
         });
         actions.append(confirmBtn, cancelBtn);
-        if (focusTarget && focusTarget.cancelFor === p.id) pendingFocusEl = cancelBtn;
-        if (focusTarget && focusTarget.confirmFor === p.id) pendingFocusEl = confirmBtn;
+        matchFocus('cancel', p.id, cancelBtn);
+        matchFocus('confirm', p.id, confirmBtn);
       } else {
         const loadBtn = document.createElement('button');
         loadBtn.type = 'button';
         loadBtn.className = 'btn-xs';
+        loadBtn.dataset.presetAction = 'load';
         loadBtn.textContent = 'Load';
         loadBtn.addEventListener('click', () => {
           applyLoadedPreset(p);
@@ -2238,6 +2258,7 @@
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn-xs btn-danger';
+        delBtn.dataset.presetAction = 'del';
         delBtn.textContent = 'Del';
         delBtn.addEventListener('click', () => {
           if (deletingPresetId !== null) return;
@@ -2245,7 +2266,8 @@
           renderPresetList(lastPresets, { cancelFor: p.id });
         });
         actions.append(loadBtn, delBtn);
-        if (focusTarget && focusTarget.delFor === p.id) pendingFocusEl = delBtn;
+        matchFocus('load', p.id, loadBtn);
+        matchFocus('del', p.id, delBtn);
       }
 
       el.append(meta, actions);
