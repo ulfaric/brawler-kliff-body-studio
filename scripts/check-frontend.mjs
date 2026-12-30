@@ -90,6 +90,13 @@ function tokenizeJs(src) {
     if (prev.type === 'ident') {
       if (isDotPunct(tokens[tokens.length - 2])) return 'block';
       if (
+        tokens[tokens.length - 2]?.type === 'ident' &&
+        tokens[tokens.length - 2].value === 'extends' &&
+        !isDotPunct(tokens[tokens.length - 3])
+      ) {
+        return 'block';
+      }
+      if (
         prev.value === 'return' || prev.value === 'throw' || prev.value === 'yield' ||
         prev.value === 'await' || prev.value === 'case' || prev.value === 'in' ||
         prev.value === 'of' || prev.value === 'void' || prev.value === 'typeof' ||
@@ -230,9 +237,8 @@ function tokenizeJs(src) {
       if (templateBraceStack.length > 0) {
         templateBraceStack[templateBraceStack.length - 1]++;
       }
-      const openKind = classifyOpeningBrace();
-      braceStack.push(openKind);
-      tokens.push({ type: 'punct', value: '{', braceKind: openKind });
+      braceStack.push(classifyOpeningBrace());
+      tokens.push({ type: 'punct', value: '{' });
       i++;
       continue;
     }
@@ -678,6 +684,7 @@ function runSelfTest() {
     ['<script>switch (x) { case 1: { alert("boom"); break; } }</script>', 'dialog'],
     ['<script>const o = { class: 1, fn() { alert("boom"); } };</script>', 'dialog'],
     ['<script>class A extends (() => { alert("boom"); return Error; })() {}</script>', 'dialog'],
+    ['<script>const of = Error; class A extends of {} /"/.test(s); alert("boom")</script>', 'dialog'],
     ['<!-- <script> --><button onclick="alert(1)">x</button><script></script>', 'dialog'],
     ["<script>TAURI.core.invoke('fake_cmd')</script>", 'invoke'],
     ["<script>window.__TAURI__.core.invoke('fake_cmd2')</script>", 'invoke'],
