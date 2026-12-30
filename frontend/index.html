@@ -225,6 +225,15 @@
     visibility: visible;
     pointer-events: auto;
   }
+  .tip-pop::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    top: -9px; height: 9px;
+  }
+  .tip-wrap.tip-up .tip-pop::before {
+    top: auto; bottom: -10px; height: 10px;
+  }
   .tip-pop code {
     font-family: var(--mono); font-size: 10.5px; color: #fde68a;
   }
@@ -724,7 +733,7 @@
         </div>
       </div>
       <div style="display:flex; gap:6px; margin-bottom:10px;">
-        <input type="text" id="presetNameInput" placeholder="Preset name (e.g. v1, Heroic)" aria-label="Preset name">
+        <input type="text" id="presetNameInput" placeholder="Preset name (e.g. Heroic, Athletic)" aria-label="Preset name">
         <button type="button" class="btn-solid" id="btnSavePreset" style="flex-shrink:0;">Save</button>
       </div>
       <div class="preset-list" id="presetList"></div>
@@ -2162,7 +2171,7 @@
       const empty = document.createElement('div');
       empty.className = 'row-sub';
       empty.style.padding = '10px 2px';
-      empty.textContent = 'No saved presets yet. Save your sculpt above or click Import\u2026 to load v1.json.';
+      empty.textContent = 'No saved presets yet. Save your sculpt above or click Import\u2026 to load a preset JSON file.';
       host.appendChild(empty);
       return;
     }
@@ -2370,7 +2379,9 @@
       }
     });
   });
-  document.addEventListener('click', () => closeAllTooltips(false));
+  document.addEventListener('click', () => {
+    if (!tipPointerInside) closeAllTooltips(false);
+  });
   document.addEventListener('keydown', e => {
     const modal = document.getElementById('setupModal');
     if (e.key === 'Tab' && modal && modal.classList.contains('open')) {
