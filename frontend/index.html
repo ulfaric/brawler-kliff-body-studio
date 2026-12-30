@@ -21,7 +21,6 @@
     --accent-ring: rgba(245, 158, 11, 0.45);
     --ok: #22c55e;
     --ok-dim: rgba(34, 197, 94, 0.14);
-    --warn: #f59e0b;
     --err: #ef4444;
     --err-dim: rgba(239, 68, 68, 0.14);
     --radius: 8px;
@@ -47,12 +46,6 @@
       scroll-behavior: auto !important;
     }
   }
-  .tabular { font-variant-numeric: tabular-nums; }
-  .sr-only {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-  }
-
   .app {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 400px;
@@ -152,7 +145,7 @@
     white-space: nowrap;
   }
   .btn-xs:hover { color: var(--text); border-color: #3d4b63; background: rgba(255, 255, 255, 0.04); }
-  .btn-xs.active, .btn-xs[aria-pressed="true"] {
+  .btn-xs[aria-pressed="true"] {
     background: var(--accent-dim);
     border-color: rgba(245, 158, 11, 0.5);
     color: #fde68a;
@@ -202,7 +195,9 @@
     color: #fde68a; border-color: rgba(245, 158, 11, 0.55); background: var(--accent-dim);
   }
   .tip-pop {
-    display: none;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
     position: absolute;
     top: calc(100% + 7px); right: 0;
     width: 260px;
@@ -220,13 +215,16 @@
     letter-spacing: 0;
     white-space: normal;
     z-index: 40;
+    transition: opacity 0.1s ease;
   }
   .tip-wrap.tip-up .tip-pop {
     top: auto; bottom: calc(100% + 8px); right: 0; width: 230px;
   }
-  .tip-wrap.open .tip-pop,
-  .tip-wrap:hover .tip-pop,
-  .tip-wrap:focus-within .tip-pop { display: block; }
+  .tip-wrap.open .tip-pop {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
   .tip-pop code {
     font-family: var(--mono); font-size: 10.5px; color: #fde68a;
   }
@@ -602,6 +600,19 @@
     font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer;
   }
   .toast-close:hover { color: var(--text); }
+
+  /* Compact desktop layout down to Tauri minWidth (1080x720) */
+  @media (max-width: 1200px) {
+    .app { grid-template-columns: minmax(0, 1fr) 360px; }
+    .vp-top { left: 8px; right: 8px; gap: 4px; }
+    .vp-bottom { left: 8px; right: 8px; gap: 6px; }
+    .vp-group { padding: 2px; gap: 1px; }
+    .brand { padding: 2px 6px; font-size: 11px; gap: 5px; }
+    .vp-sep { margin: 0 2px; }
+    .btn { padding: 4px 6px; font-size: 11px; }
+    .btn-toggle { padding: 4px 5px; font-size: 10px; }
+    .vp-telemetry { padding: 4px 8px; font-size: 10.5px; gap: 6px; }
+  }
 </style>
 </head>
 <body>
@@ -747,7 +758,7 @@
 
         <div style="margin-top:10px;">
           <label class="check-row"><input type="checkbox" id="optMinimal" checked> Minimal clothing (underwear only)</label>
-          <label class="check-row"><input type="checkbox" id="optSuffix" checked> Append variant suffix (" - Myurdin Head")</label>
+          <label class="check-row"><input type="checkbox" id="optSuffix" checked> <span id="optSuffixText">Append variant suffix (" - Myurdin Head")</span></label>
         </div>
 
         <div class="dest-group">
@@ -863,11 +874,39 @@
   };
 
   let pendingDeletePresetId = null;
+  let lastPresets = [];
   let lastGeneratedDmmFolder = null;
   let lastGeneratedZipDir = null;
   let groupFilterText = '';
   let groupFilterModifiedOnly = false;
-  let lastModifiedGroupCount = 0;
+  const tipDismissed = new WeakSet();
+
+  function parentDir(filePath) {
+    const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'));
+    if (idx < 0) return appState.exportsDir;
+    if (idx === 2 && filePath[1] === ':') return filePath.slice(0, 3);
+    return filePath.slice(0, idx);
+  }
+
+  async function openFolder(targetPath) {
+    if (!targetPath || !invoke) return;
+    try {
+      await invoke('open_folder_cmd', { path: targetPath });
+    } catch (err) {
+      showToast('Failed to open folder: ' + err, 'err');
+    }
+  }
+
+  function setSetupModalOpen(open) {
+    const modal = document.getElementById('setupModal');
+    const appEl = document.querySelector('.app');
+    if (modal) modal.classList.toggle('open', open);
+    if (appEl) appEl.inert = open;
+    if (open && modal) {
+      const first = modal.querySelector('button:not(:disabled), input:not(:disabled)');
+      if (first) first.focus();
+    }
+  }
 
   function showToast(message, kind = 'info') {
     const host = document.getElementById('toastHost');
@@ -898,11 +937,21 @@
     input.style.setProperty('--pct', pct.toFixed(2) + '%');
   }
 
-  function closeAllTooltips() {
+  function setTipOpen(wrap, open, markDismissed = false) {
+    if (!wrap) return;
+    const btn = wrap.querySelector('.tip-btn');
+    wrap.classList.toggle('open', open);
+    if (btn) btn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      tipDismissed.delete(wrap);
+    } else if (markDismissed) {
+      tipDismissed.add(wrap);
+    }
+  }
+
+  function closeAllTooltips(markDismissed = false) {
     document.querySelectorAll('.tip-wrap.open').forEach(w => {
-      w.classList.remove('open');
-      const b = w.querySelector('.tip-btn');
-      if (b) b.setAttribute('aria-expanded', 'false');
+      setTipOpen(w, false, markDismissed);
     });
   }
 
@@ -1624,12 +1673,6 @@
       if (Math.abs(sc[0] - s0[0]) > 1e-4 || Math.abs(sc[1] - s0[1]) > 1e-4 || Math.abs(sc[2] - s0[2]) > 1e-4) modCount++;
     }
     document.getElementById('statModBones').textContent = String(modCount);
-    const modGroups = skeleton
-      ? GROUP_DEFS.filter(d => (groupBoneIndices[d.id] || []).length > 0 && isGroupModified(d)).length
-      : 0;
-    lastModifiedGroupCount = modGroups;
-    const modBtn = document.getElementById('btnFilterModified');
-    if (modBtn) modBtn.textContent = `Modified (${modGroups})`;
   }
 
   function drawItem(key, subIndex, opts, shadeId) {
@@ -1927,9 +1970,12 @@
       const matchMod = !groupFilterModifiedOnly || isMod;
       const show = matchText && matchMod;
       row.style.display = show ? '' : 'none';
+      if (!show && state.highlightGroupId && row.dataset.gid === state.highlightGroupId) {
+        state.highlightGroupId = null;
+        updateHighlights();
+      }
       if (show) visible++;
     }
-    lastModifiedGroupCount = modCount;
     const modBtn = document.getElementById('btnFilterModified');
     if (modBtn) modBtn.textContent = `Modified (${modCount})`;
 
@@ -1949,6 +1995,10 @@
   }
 
   function buildGroupControls() {
+    if (state.highlightGroupId !== null) {
+      state.highlightGroupId = null;
+      updateHighlights();
+    }
     const host = document.getElementById('groupControls');
     host.innerHTML = '';
     let renderedCount = 0;
@@ -2060,6 +2110,7 @@
   }
 
   function serializeOverrides() {
+    if (!skeleton) return {};
     const out = {};
     for (let i = 0; i < skeleton.bones.length; i++) {
       const b = skeleton.bones[i];
@@ -2075,11 +2126,16 @@
 
   async function refreshPresets() {
     pendingDeletePresetId = null;
-    const presets = await invoke('list_presets_cmd');
-    renderPresetList(presets || []);
+    try {
+      const presets = await invoke('list_presets_cmd');
+      lastPresets = presets || [];
+      renderPresetList(lastPresets);
+    } catch (err) {
+      showToast('Failed to load presets: ' + err, 'err');
+    }
   }
 
-  function renderPresetList(presets) {
+  function renderPresetList(presets, focusTarget = null) {
     const host = document.getElementById('presetList');
     host.innerHTML = '';
     if (!presets || presets.length === 0) {
@@ -2088,12 +2144,18 @@
       empty.style.padding = '10px 2px';
       empty.textContent = 'No saved presets yet. Save your sculpt above or click Import\u2026 to load v1.json.';
       host.appendChild(empty);
+      if (focusTarget === 'nameInput') {
+        const inp = document.getElementById('presetNameInput');
+        if (inp) inp.focus();
+      }
       return;
     }
 
+    let pendingFocusEl = null;
     for (const p of presets) {
       const el = document.createElement('div');
       el.className = 'preset-item';
+      el.dataset.presetId = p.id;
 
       const meta = document.createElement('div');
       meta.className = 'preset-meta';
@@ -2116,12 +2178,17 @@
         confirmBtn.className = 'btn-xs btn-danger-solid';
         confirmBtn.textContent = 'Confirm';
         confirmBtn.addEventListener('click', async () => {
+          if (pendingDeletePresetId !== p.id) return;
+          confirmBtn.disabled = true;
           try {
             await invoke('delete_preset_cmd', { id: p.id });
             pendingDeletePresetId = null;
             showToast(`Deleted preset "${p.name}".`, 'ok');
-            refreshPresets();
+            await refreshPresets();
+            const inp = document.getElementById('presetNameInput');
+            if (inp) inp.focus();
           } catch (err) {
+            confirmBtn.disabled = false;
             showToast('Failed to delete preset: ' + err, 'err');
           }
         });
@@ -2131,9 +2198,10 @@
         cancelBtn.textContent = 'Cancel';
         cancelBtn.addEventListener('click', () => {
           pendingDeletePresetId = null;
-          renderPresetList(presets);
+          renderPresetList(lastPresets, { delFor: p.id });
         });
         actions.append(confirmBtn, cancelBtn);
+        if (focusTarget && focusTarget.cancelFor === p.id) pendingFocusEl = cancelBtn;
       } else {
         const loadBtn = document.createElement('button');
         loadBtn.type = 'button';
@@ -2149,20 +2217,31 @@
         delBtn.textContent = 'Del';
         delBtn.addEventListener('click', () => {
           pendingDeletePresetId = p.id;
-          renderPresetList(presets);
+          renderPresetList(lastPresets, { cancelFor: p.id });
         });
         actions.append(loadBtn, delBtn);
+        if (focusTarget && focusTarget.delFor === p.id) pendingFocusEl = delBtn;
       }
 
       el.append(meta, actions);
       host.appendChild(el);
+    }
+
+    if (pendingFocusEl) {
+      pendingFocusEl.focus();
+    } else if (focusTarget === 'nameInput') {
+      const inp = document.getElementById('presetNameInput');
+      if (inp) inp.focus();
     }
   }
 
   // ---- Wire Controls ----
   document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
-      pendingDeletePresetId = null;
+      if (pendingDeletePresetId !== null) {
+        pendingDeletePresetId = null;
+        renderPresetList(lastPresets);
+      }
       closeAllTooltips();
       document.querySelectorAll('.tab').forEach(t => {
         const active = t === tab;
@@ -2173,26 +2252,67 @@
     });
   });
 
-  // Accessible ? info tips toggle + outside click + Escape
-  document.querySelectorAll('.tip-btn').forEach(btn => {
+  // Accessible dismissible ? info tips (single class-based controller)
+  document.querySelectorAll('.tip-wrap').forEach(wrap => {
+    const btn = wrap.querySelector('.tip-btn');
+    if (!btn) return;
+    wrap.addEventListener('mouseenter', () => {
+      if (!tipDismissed.has(wrap)) {
+        closeAllTooltips();
+        setTipOpen(wrap, true);
+      }
+    });
+    wrap.addEventListener('mouseleave', () => {
+      setTipOpen(wrap, false, false);
+      tipDismissed.delete(wrap);
+    });
+    wrap.addEventListener('focusin', () => {
+      if (!tipDismissed.has(wrap)) {
+        closeAllTooltips();
+        setTipOpen(wrap, true);
+      }
+    });
+    wrap.addEventListener('focusout', e => {
+      if (!wrap.contains(e.relatedTarget)) {
+        setTipOpen(wrap, false, false);
+        tipDismissed.delete(wrap);
+      }
+    });
     btn.addEventListener('click', e => {
       e.stopPropagation();
-      const wrap = btn.closest('.tip-wrap');
-      const willOpen = !wrap.classList.contains('open');
-      closeAllTooltips();
-      if (willOpen) {
-        wrap.classList.add('open');
-        btn.setAttribute('aria-expanded', 'true');
+      if (wrap.classList.contains('open')) {
+        setTipOpen(wrap, false, true);
+      } else {
+        closeAllTooltips();
+        setTipOpen(wrap, true);
       }
     });
   });
-  document.addEventListener('click', () => closeAllTooltips());
+  document.addEventListener('click', () => closeAllTooltips(true));
   document.addEventListener('keydown', e => {
+    const modal = document.getElementById('setupModal');
+    if (e.key === 'Tab' && modal && modal.classList.contains('open')) {
+      const focusable = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null);
+      if (focusable.length > 0) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if (e.key === 'Escape') {
-      closeAllTooltips();
+      closeAllTooltips(true);
       if (pendingDeletePresetId !== null) {
+        const prevId = pendingDeletePresetId;
         pendingDeletePresetId = null;
-        refreshPresets();
+        renderPresetList(lastPresets, { delFor: prevId });
       }
     }
   });
@@ -2222,6 +2342,8 @@
     });
     const meta = document.getElementById('exportHeadMeta');
     if (meta) meta.textContent = HEAD_INFO[headKey].id;
+    const suffixText = document.getElementById('optSuffixText');
+    if (suffixText) suffixText.textContent = `Append variant suffix (" - ${HEAD_INFO[headKey].label}")`;
     skinDirty = true;
   }
 
@@ -2279,6 +2401,7 @@
   });
 
   function resetToVanillaBrawler() {
+    if (!skeleton) return;
     state.characterScale = DEFAULT_CHAR_SCALE;
     state.headScale = DEFAULT_HEAD_SCALE;
     state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
@@ -2289,6 +2412,7 @@
   }
 
   document.getElementById('btnResetAllGroups').addEventListener('click', () => {
+    if (!skeleton) return;
     state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
     resetAllGroupMults();
     buildGroupControls();
@@ -2500,17 +2624,21 @@
   }
 
   async function autoDetectGame() {
-    const found = await invoke('detect_game_path_cmd');
-    if (found) {
-      const cfg = await invoke('save_settings', {
-        gamePath: found,
-        dmmModsPath: appState.settings.dmmModsPath
-      });
-      appState.settings = cfg;
-      syncPathDisplays();
-      showToast('Detected Crimson Desert install.', 'ok');
-    } else {
-      showToast('Could not auto-detect Crimson Desert in Steam libraries. Click Browse\u2026 to choose your folder.', 'err');
+    try {
+      const found = await invoke('detect_game_path_cmd');
+      if (found) {
+        const cfg = await invoke('save_settings', {
+          gamePath: found,
+          dmmModsPath: appState.settings.dmmModsPath
+        });
+        appState.settings = cfg;
+        syncPathDisplays();
+        showToast('Detected Crimson Desert install.', 'ok');
+      } else {
+        showToast('Could not auto-detect Crimson Desert in Steam libraries. Click Browse\u2026 to choose your folder.', 'err');
+      }
+    } catch (err) {
+      showToast('Auto-detect failed: ' + err, 'err');
     }
   }
 
@@ -2522,24 +2650,28 @@
   document.getElementById('btnSetBrowseDmm').addEventListener('click', pickDmmFolder);
 
   const clearDmm = async () => {
-    const cfg = await invoke('save_settings', {
-      gamePath: appState.settings.gamePath,
-      dmmModsPath: null
-    });
-    appState.settings = cfg;
-    syncPathDisplays();
+    try {
+      const cfg = await invoke('save_settings', {
+        gamePath: appState.settings.gamePath,
+        dmmModsPath: null
+      });
+      appState.settings = cfg;
+      syncPathDisplays();
+    } catch (err) {
+      showToast('Failed to clear DMM folder: ' + err, 'err');
+    }
   };
   document.getElementById('btnSetupClearDmm').addEventListener('click', clearDmm);
   document.getElementById('btnSetClearDmm').addEventListener('click', clearDmm);
 
   document.getElementById('btnOpenDmm').addEventListener('click', () => {
-    if (appState.settings.dmmModsPath) invoke('open_folder_cmd', { path: appState.settings.dmmModsPath });
+    if (appState.settings.dmmModsPath) openFolder(appState.settings.dmmModsPath);
   });
   document.getElementById('btnOpenPresets').addEventListener('click', () => {
-    if (appState.presetsDir) invoke('open_folder_cmd', { path: appState.presetsDir });
+    if (appState.presetsDir) openFolder(appState.presetsDir);
   });
   document.getElementById('btnOpenExports').addEventListener('click', () => {
-    if (appState.exportsDir) invoke('open_folder_cmd', { path: appState.exportsDir });
+    if (appState.exportsDir) openFolder(appState.exportsDir);
   });
 
   async function runExtraction(isSetup) {
@@ -2557,6 +2689,7 @@
     btn.disabled = true;
     wrap.style.display = 'block';
     bar.style.width = '2%';
+    txt.style.color = '';
     txt.textContent = 'Starting extraction...';
     if (isSetup && errEl) { errEl.className = 'gen-status'; errEl.textContent = ''; }
 
@@ -2566,7 +2699,7 @@
       appState.cacheMeta = meta;
       syncPathDisplays();
       if (isSetup) {
-        document.getElementById('setupModal').classList.remove('open');
+        setSetupModalOpen(false);
       } else {
         showToast('Game assets re-extracted.', 'ok');
       }
@@ -2577,6 +2710,9 @@
         errEl.className = 'gen-status err';
         errEl.textContent = 'Extraction failed: ' + msg;
       } else {
+        bar.style.width = '0%';
+        txt.style.color = '#fca5a5';
+        txt.textContent = 'Extraction failed: ' + msg;
         showToast('Re-extraction failed: ' + msg, 'err');
       }
     } finally {
@@ -2588,10 +2724,10 @@
   document.getElementById('btnReextract').addEventListener('click', () => runExtraction(false));
 
   document.getElementById('btnOpenLastDmm').addEventListener('click', () => {
-    if (lastGeneratedDmmFolder) invoke('open_folder_cmd', { path: lastGeneratedDmmFolder });
+    if (lastGeneratedDmmFolder) openFolder(lastGeneratedDmmFolder);
   });
   document.getElementById('btnOpenLastZipDir').addEventListener('click', () => {
-    if (lastGeneratedZipDir) invoke('open_folder_cmd', { path: lastGeneratedZipDir });
+    if (lastGeneratedZipDir) openFolder(lastGeneratedZipDir);
   });
 
   document.getElementById('btnGenerateMod').addEventListener('click', async () => {
@@ -2657,8 +2793,7 @@
       }
       if (g.zipPath) {
         lines.push(`ZIP: ${g.zipPath}`);
-        const idx = Math.max(g.zipPath.lastIndexOf('\\'), g.zipPath.lastIndexOf('/'));
-        lastGeneratedZipDir = idx > 0 ? g.zipPath.slice(0, idx) : appState.exportsDir;
+        lastGeneratedZipDir = parentDir(g.zipPath);
         openZipBtn.style.display = '';
       }
       st.className = 'gen-status ok';
@@ -2897,7 +3032,7 @@
         await loadCached3DAssets();
       } else {
         document.getElementById('loadingOverlay').style.display = 'none';
-        document.getElementById('setupModal').classList.add('open');
+        setSetupModalOpen(true);
       }
     } catch (err) {
       document.getElementById('loadingMsg').textContent = 'Startup error: ' + (err.message || err);
