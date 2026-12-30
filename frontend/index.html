@@ -2165,11 +2165,9 @@
 
     let pendingFocusEl = null;
     const matchFocus = (action, id, btn) => {
-      if (!focusTarget) return;
-      if (focusTarget.action === action && focusTarget.id === id) pendingFocusEl = btn;
-      if (action === 'cancel' && focusTarget.cancelFor === id) pendingFocusEl = btn;
-      if (action === 'confirm' && focusTarget.confirmFor === id) pendingFocusEl = btn;
-      if (action === 'del' && focusTarget.delFor === id) pendingFocusEl = btn;
+      if (focusTarget && focusTarget.action === action && focusTarget.id === id) {
+        pendingFocusEl = btn;
+      }
     };
 
     for (const p of presets) {
@@ -2234,13 +2232,13 @@
           } else {
             const active = document.activeElement;
             const shouldRefocus = active === document.body || el.contains(active);
-            renderPresetList(lastPresets, shouldRefocus ? { confirmFor: p.id } : null);
+            renderPresetList(lastPresets, shouldRefocus ? { action: 'confirm', id: p.id } : null);
           }
         });
         cancelBtn.addEventListener('click', () => {
           if (deletingPresetId !== null) return;
           pendingDeletePresetId = null;
-          renderPresetList(lastPresets, { delFor: p.id });
+          renderPresetList(lastPresets, { action: 'del', id: p.id });
         });
         actions.append(confirmBtn, cancelBtn);
         matchFocus('cancel', p.id, cancelBtn);
@@ -2263,7 +2261,7 @@
         delBtn.addEventListener('click', () => {
           if (deletingPresetId !== null) return;
           pendingDeletePresetId = p.id;
-          renderPresetList(lastPresets, { cancelFor: p.id });
+          renderPresetList(lastPresets, { action: 'cancel', id: p.id });
         });
         actions.append(loadBtn, delBtn);
         matchFocus('load', p.id, loadBtn);
@@ -2389,7 +2387,7 @@
       if (pendingDeletePresetId !== null && deletingPresetId === null) {
         const prevId = pendingDeletePresetId;
         pendingDeletePresetId = null;
-        renderPresetList(lastPresets, { delFor: prevId });
+        renderPresetList(lastPresets, { action: 'del', id: prevId });
       }
     }
   });

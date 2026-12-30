@@ -34,7 +34,7 @@ pub fn sanitize_preset_name(raw: &str) -> Result<String, String> {
         .collect::<String>()
         .trim_end()
         .to_string();
-    if truncated.is_empty() || truncated == "." || truncated == ".." {
+    if truncated.is_empty() {
         return Err("Invalid preset name.".into());
     }
     Ok(truncated)
