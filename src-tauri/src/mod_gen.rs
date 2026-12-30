@@ -381,3 +381,42 @@ pub fn generate_single_mod(
         zip_path: zip_path_out,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_generate_single_mod_rejects_muskan_without_game_cache() {
+        let dir = std::env::temp_dir().join(format!(
+            "bk_studio_modgen_muskan_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let err = generate_single_mod(
+            &dir,
+            &dir,
+            None,
+            &GenerateModRequest {
+                mod_prefix: "Brawler Kliff Custom".into(),
+                variant: "muskan".into(),
+                character_scale: 1.0,
+                head_scale: 1.0,
+                bone_scales: BTreeMap::new(),
+                minimal_clothing: true,
+                append_variant_suffix: true,
+                install_to_dmm: false,
+                export_zip: true,
+                zip_output_path: None,
+            },
+        )
+        .expect_err("expected muskan variant to be rejected");
+        let _ = fs::remove_dir_all(&dir);
+        assert!(
+            err.contains("Unsupported head variant: muskan"),
+            "unexpected error: {err}"
+        );
+    }
+}

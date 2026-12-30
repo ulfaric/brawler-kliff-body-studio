@@ -35,11 +35,11 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
         return;
     };
 
-    let tmp = temp_dir("parity");
-    let cache_dir = tmp.join("cache");
-    let presets_dir = tmp.join("presets");
-    let exports_dir = tmp.join("exports");
-    let dmm_dir = tmp.join("dmm_mods");
+    let tmp = TempDirGuard(temp_dir("parity"));
+    let cache_dir = tmp.0.join("cache");
+    let presets_dir = tmp.0.join("presets");
+    let exports_dir = tmp.0.join("exports");
+    let dmm_dir = tmp.0.join("dmm_mods");
 
     // Plant stale v1 Muskan cache files to verify extract_all cleans them up
     let stale_muskan_files = [
@@ -163,7 +163,7 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
             assert_eq!(preset.bone_scales.len(), 87);
 
             // Unsupported Muskan variant must be rejected
-            assert!(generate_single_mod(
+            let muskan_err = generate_single_mod(
                 &cache_dir,
                 &exports_dir,
                 Some(&dmm_dir),
@@ -180,7 +180,11 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
                     zip_output_path: None,
                 },
             )
-            .is_err());
+            .expect_err("expected generate_single_mod to reject unsupported variant 'muskan'");
+            assert!(
+                muskan_err.contains("Unsupported head variant: muskan"),
+                "unexpected muskan rejection error: {muskan_err}"
+            );
 
             let ref_dmm = std::env::var("BKS_GOLDEN_DMM_DIR").ok().map(PathBuf::from);
             for (vk, folder_name, expected_count) in [
@@ -229,8 +233,6 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
             }
         }
     }
-
-    let _ = fs::remove_dir_all(&tmp);
 }
 
 struct TempDirGuard(PathBuf);
@@ -414,9 +416,11 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
         zip_output_path: None,
     };
 
+    let muskan_err = generate_single_mod(&cache_dir, &exports_dir, None, &make_req("muskan"))
+        .expect_err("expected generate_single_mod to reject unsupported variant 'muskan'");
     assert!(
-        generate_single_mod(&cache_dir, &exports_dir, None, &make_req("muskan")).is_err(),
-        "expected generate_single_mod to reject unsupported variant 'muskan'"
+        muskan_err.contains("Unsupported head variant: muskan"),
+        "unexpected muskan rejection error: {muskan_err}"
     );
     for supported in ["myurdin", "kliff"] {
         generate_single_mod(&cache_dir, &exports_dir, None, &make_req(supported)).unwrap_or_else(
@@ -428,7 +432,9 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
 #[test]
 fn test_extract_all_failure_invalidates_existing_v2_cache() {
     let Some(game_dir) = detect_game_path() else {
-        eprintln!("Skipping game-dependent parity test (Crimson Desert not detected on this host).");
+        eprintln!(
+            "Skipping game-dependent parity test (Crimson Desert not detected on this host)."
+        );
         return;
     };
 
