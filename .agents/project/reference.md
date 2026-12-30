@@ -21,6 +21,7 @@ Lookup reference for the shared VeilNet skills. All paths are relative to the re
 | mesh extraction | `src-tauri/src/pac.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --test parity` |
 | skeleton & `.pabc` | `src-tauri/src/pabc.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --lib pabc` |
 | extraction pipeline | `src-tauri/src/extractor.rs`, `src-tauri/src/settings.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --test parity` |
+| animation & finishers | `src-tauri/src/pab.rs`, `src-tauri/src/paa.rs`, `src-tauri/src/metabin.rs`, `src-tauri/src/paac.rs`, `src-tauri/src/finishers.rs`, `scripts/blender/generate_finishers.py`, `src-tauri/assets/finishers/*.json` | `cargo test --manifest-path src-tauri/Cargo.toml --test parity` |
 | mod generator | `src-tauri/src/mod_gen.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --test parity` |
 | presets | `src-tauri/src/presets.rs` | `cargo test --manifest-path src-tauri/Cargo.toml --lib presets` |
 | tauri bridge & app | `src-tauri/src/lib.rs`, `src-tauri/src/main.rs`, `src-tauri/build.rs`, `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` | `cargo test --manifest-path src-tauri/Cargo.toml` |

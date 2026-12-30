@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-pub const CACHE_VERSION: u32 = 2;
+pub const CACHE_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,13 @@ pub struct CacheMeta {
 const REQUIRED_CACHE_FILES: &[&str] = &[
     "cache_meta.json",
     "skeleton.json",
+    "phm_01_pab.json",
+    "fist_upper.paac",
+    "donor_metabin_punch.bin",
+    "donor_metabin_kick.bin",
+    "donor_metabin_stomp.bin",
+    "donor_metabin_grab.bin",
+    "donor_metabin_victim.bin",
     "meshes.bin",
     "meshes_meta.json",
     "textures.bin",

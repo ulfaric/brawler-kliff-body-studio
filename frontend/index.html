@@ -267,7 +267,7 @@
   }
   .tabs {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     border-bottom: 1px solid var(--border);
     background: #0d1118;
     flex-shrink: 0;
@@ -275,8 +275,8 @@
   .tab {
     appearance: none; background: transparent; border: 0;
     border-bottom: 2px solid transparent;
-    padding: 12px 6px; text-align: center; cursor: pointer;
-    color: var(--muted); font: inherit; font-weight: 600; font-size: 12px;
+    padding: 11px 4px; text-align: center; cursor: pointer; white-space: nowrap;
+    color: var(--muted); font: inherit; font-weight: 600; font-size: 11.5px;
     transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
   }
   .tab:hover { color: var(--text); }
@@ -610,6 +610,53 @@
   }
   .toast-close:hover { color: var(--text); }
 
+  /* Finishers showcase tab */
+  .fin-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .fin-card {
+    display: flex; align-items: flex-start; gap: 9px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  .fin-card:hover { border-color: #3b4b63; }
+  .fin-card.active {
+    border-color: var(--accent);
+    background: rgba(245, 158, 11, 0.08);
+  }
+  .fin-card input[type="checkbox"] {
+    margin-top: 2px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0;
+  }
+  .fin-card-body { flex: 1; min-width: 0; }
+  .fin-card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .fin-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .fin-badge {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.4px;
+    text-transform: uppercase; color: #fcd34d;
+    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 4px; padding: 1px 5px; flex-shrink: 0;
+  }
+  .fin-desc { font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
+  .fin-meta {
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 10.5px; color: #94a3b8; margin-top: 4px;
+  }
+  .fin-transport {
+    display: flex; align-items: center; gap: 5px; margin-bottom: 8px;
+  }
+  .fin-readout {
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 11px; color: var(--muted); display: flex; justify-content: space-between;
+    margin-top: 4px;
+  }
+  .fin-sync-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 11px; color: var(--muted); background: rgba(15, 23, 42, 0.55);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; margin-bottom: 12px;
+  }
+  .fin-sync-bar b { color: var(--text); font-weight: 600; }
+
   /* Compact desktop layout down to Tauri minWidth (1080x720) */
   @media (max-width: 1200px) {
     .app { grid-template-columns: minmax(0, 1fr) 360px; }
@@ -692,6 +739,7 @@
   <aside class="sidebar" aria-label="Body studio inspector">
     <div class="tabs" role="tablist" aria-label="Inspector sections">
       <button type="button" class="tab active" role="tab" id="tab-btn-groups" data-tab="groups" aria-selected="true" aria-controls="tab-groups">Sculpt</button>
+      <button type="button" class="tab" role="tab" id="tab-btn-finishers" data-tab="finishers" aria-selected="false" aria-controls="tab-finishers">Finishers</button>
       <button type="button" class="tab" role="tab" id="tab-btn-export" data-tab="export" aria-selected="false" aria-controls="tab-export">Export</button>
       <button type="button" class="tab" role="tab" id="tab-btn-settings" data-tab="settings" aria-selected="false" aria-controls="tab-settings">Settings</button>
     </div>
@@ -722,6 +770,84 @@
         <button type="button" class="btn-xs filter-pill" id="btnFilterModified" aria-pressed="false">Modified (0)</button>
       </div>
       <div class="group-list" id="groupControls"></div>
+    </div>
+
+    <div class="tab-body" id="tab-finishers" role="tabpanel" aria-labelledby="tab-btn-finishers">
+      <div class="tab-lead">
+        <span>Preview paired unarmed finishers on your sculpted Kliff and select which to add.</span>
+        <span class="tip-wrap">
+          <button type="button" class="tip-btn" aria-label="About additive finishers" aria-expanded="false">?</button>
+          <div class="tip-pop" role="tooltip">
+            All selected finishers are <b>added</b> alongside vanilla unarmed finishers inside an overlaid <code>fist_upper.paac</code> (zero vanilla finishers replaced, zero game files modified on disk). Compatible with your Body Sculpt mod.
+          </div>
+        </span>
+      </div>
+
+      <div class="fin-sync-bar">
+        <span>Attacker: <b id="finAttackerSync">Myurdin Head · Custom Sculpt</b></span>
+        <button type="button" class="link-btn" id="linkFinToSculpt">Edit Body</button>
+      </div>
+
+      <div class="section-title">
+        <span class="section-title-left">Custom Finishers <span class="badge" id="finEnabledBadge">8/8</span></span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-xs" id="btnFinSelectAll">All</button>
+          <button type="button" class="btn-xs" id="btnFinSelectNone">None</button>
+        </div>
+      </div>
+      <div class="fin-list" id="finisherList"></div>
+
+      <div class="section-title"><span>Playback</span></div>
+      <div class="card" style="margin-bottom:14px;">
+        <div class="fin-transport">
+          <button type="button" class="btn-solid" id="btnFinPlay" style="min-width:68px;">Pause</button>
+          <button type="button" class="btn-xs" id="btnFinPrev" aria-label="Previous frame">&laquo;</button>
+          <button type="button" class="btn-xs" id="btnFinNext" aria-label="Next frame">&raquo;</button>
+          <button type="button" class="btn-xs" id="btnFinLoop" aria-pressed="true" style="margin-left:auto;">Loop</button>
+        </div>
+        <input type="range" id="finScrub" min="0" max="42" step="1" value="0" aria-label="Animation frame scrubber" style="width:100%;">
+        <div class="fin-readout">
+          <span id="finFrameReadout">Frame 0 / 42</span>
+          <span id="finTimeReadout">0.00s / 1.40s</span>
+        </div>
+        <div class="seg-group" id="finSpeedSeg" role="group" aria-label="Playback speed" style="margin-top:8px;">
+          <button type="button" class="seg-btn" data-speed="0.25" aria-pressed="false">0.25&times;</button>
+          <button type="button" class="seg-btn" data-speed="0.5" aria-pressed="false">0.5&times;</button>
+          <button type="button" class="seg-btn active" data-speed="1" aria-pressed="true">1&times;</button>
+        </div>
+        <div class="seg-group" id="finCamSeg" role="group" aria-label="Finisher camera angle" style="margin-top:6px;">
+          <button type="button" class="seg-btn active" data-fcam="action" aria-pressed="true">3/4 Action</button>
+          <button type="button" class="seg-btn" data-fcam="side" aria-pressed="false">Side</button>
+          <button type="button" class="seg-btn" data-fcam="front" aria-pressed="false">Front</button>
+          <button type="button" class="seg-btn" data-fcam="low" aria-pressed="false">Low</button>
+        </div>
+      </div>
+
+      <div class="section-title"><span>Export Finishers Mod</span></div>
+      <div class="card">
+        <div class="row-sub" style="margin-bottom:10px;">
+          Standalone additive DMM mod (<code>fist_upper.paac</code> overlay + custom <code>.paa</code> / <code>_lod.paa</code> / <code>.paa_metabin</code>). Never modifies game files.
+        </div>
+        <label class="row-label" for="finModNameInput" style="display:block; margin-bottom:4px;">Mod Name</label>
+        <input type="text" id="finModNameInput" value="Kliff Unarmed Finishers">
+
+        <div class="dest-group">
+          <div class="row-label" style="font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); margin-bottom:4px;">Destinations</div>
+          <label class="check-row"><input type="checkbox" id="finOptDmm"> Install to DMM mods folder</label>
+          <div class="dest-sub" id="finDmmTargetNote">Not configured — <button type="button" class="link-btn" id="linkFinPickDmm">Pick folder…</button></div>
+          <label class="check-row"><input type="checkbox" id="finOptZip" checked> Export standalone .zip archive</label>
+          <label class="check-row" style="margin-left:22px; color:var(--muted); font-size:12px;"><input type="checkbox" id="finOptSaveAs"> Choose location with Save As…</label>
+        </div>
+
+        <div style="margin-top:14px;">
+          <button type="button" class="btn-primary" id="btnExportFinishers">Export Finishers Mod</button>
+        </div>
+        <div class="gen-status" id="finGenStatus" role="status" aria-live="polite"></div>
+        <div class="gen-actions" id="finGenActions">
+          <button type="button" class="btn-solid" id="btnFinOpenDmm" style="flex:1; display:none;">Open Mod Folder</button>
+          <button type="button" class="btn-solid" id="btnFinOpenZip" style="flex:1; display:none;">Open Exports Folder</button>
+        </div>
+      </div>
     </div>
 
     <div class="tab-body" id="tab-export" role="tabpanel" aria-labelledby="tab-btn-export">
@@ -1088,10 +1214,34 @@
   let texturesMeta = null;
   let meshesRaw = {};
   let glMeshes = {};
+  let glMeshesVictim = {};
   let glTextures = {};
   let boneNameToIdx = new Map();
   let groupBoneIndices = {};
   let groupRepIdx = {};
+
+  // ---- Finishers showcase state (read-only preview + enable checkboxes + DMM export) ----
+  let activeTab = 'groups';
+  let pabSkeleton = null;
+  let pabNameToIdx = new Map();
+  let skelToPabIdx = [];
+  let humanRestSkinMats = [];
+  let finisherSummaries = [];
+  let finisherClipsCache = new Map();
+  let finisherEnabledIds = new Set();
+  let activeFinisherId = null;
+  let finPlaying = true;
+  let finLoop = true;
+  let finSpeed = 1.0;
+  let finTimeSec = 0.0;
+  let finLastTs = 0;
+  let finLastFrameDrawn = -1;
+  let finLastDmmFolder = null;
+  let finLastZipDir = null;
+  let finAtkAnimMats = [];
+  let finVicAnimMats = [];
+  let finSkinMatsAtk = [];
+  let finSkinMatsVic = [];
 
   let state = {
     characterScale: DEFAULT_CHAR_SCALE,
@@ -1685,8 +1835,8 @@
     document.getElementById('statModBones').textContent = String(modCount);
   }
 
-  function drawItem(key, subIndex, opts, shadeId) {
-    const gm = glMeshes[key];
+  function drawItemFrom(meshSet, key, subIndex, opts, shadeId) {
+    const gm = meshSet[key];
     if (!gm) return;
     const diffTex = opts.diffuse ? glTextures[opts.diffuse] : null;
     const normTex = opts.normal ? glTextures[opts.normal] : null;
@@ -1726,7 +1876,237 @@
     }
   }
 
-  function render() {
+  function drawItem(key, subIndex, opts, shadeId) {
+    drawItemFrom(glMeshes, key, subIndex, opts, shadeId);
+  }
+
+  function skinMeshWith(meshSet, key, mats) {
+    const raw = meshesRaw[key];
+    const gm = meshSet[key];
+    if (!raw || !gm) return;
+    const vCnt = raw.vertCount;
+    const posIn = raw.pos;
+    const bIn = raw.bones;
+    const wIn = raw.weights;
+    const posOut = gm.curPos;
+    const nrmOut = gm.curNrm;
+    const idx = raw.indices;
+    const wg = raw.weldGroups.groups;
+    const gNrm = gm.groupNrm;
+
+    for (let i = 0; i < vCnt; i++) {
+      const p3 = i * 3;
+      const x = posIn[p3], y = posIn[p3 + 1], z = posIn[p3 + 2];
+      let sx = 0, sy = 0, sz = 0;
+      const b6 = i * 6;
+      for (let k = 0; k < 6; k++) {
+        const w = wIn[b6 + k];
+        if (w <= 0) continue;
+        const bi = bIn[b6 + k];
+        const m = mats[bi];
+        sx += w * (x * m[0] + y * m[4] + z * m[8]  + m[12]);
+        sy += w * (x * m[1] + y * m[5] + z * m[9]  + m[13]);
+        sz += w * (x * m[2] + y * m[6] + z * m[10] + m[14]);
+      }
+      posOut[p3] = sx;
+      posOut[p3 + 1] = sy;
+      posOut[p3 + 2] = sz;
+    }
+
+    gNrm.fill(0);
+    for (let t = 0; t < idx.length; t += 3) {
+      const ia = idx[t], ib = idx[t + 1], ic = idx[t + 2];
+      const a = ia * 3, b = ib * 3, c = ic * 3;
+      const ux = posOut[b] - posOut[a], uy = posOut[b + 1] - posOut[a + 1], uz = posOut[b + 2] - posOut[a + 2];
+      const vx = posOut[c] - posOut[a], vy = posOut[c + 1] - posOut[a + 1], vz = posOut[c + 2] - posOut[a + 2];
+      const nx = uy * vz - uz * vy;
+      const ny = uz * vx - ux * vz;
+      const nz = ux * vy - uy * vx;
+      const ga = wg[ia] * 3, gb = wg[ib] * 3, gc = wg[ic] * 3;
+      gNrm[ga] += nx; gNrm[ga + 1] += ny; gNrm[ga + 2] += nz;
+      gNrm[gb] += nx; gNrm[gb + 1] += ny; gNrm[gb + 2] += nz;
+      gNrm[gc] += nx; gNrm[gc + 1] += ny; gNrm[gc + 2] += nz;
+    }
+
+    for (let i = 0; i < vCnt; i++) {
+      const g3 = wg[i] * 3;
+      const nx = gNrm[g3], ny = gNrm[g3 + 1], nz = gNrm[g3 + 2];
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nrmOut[i * 3] = nx / len;
+      nrmOut[i * 3 + 1] = ny / len;
+      nrmOut[i * 3 + 2] = nz / len;
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gm.posBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, posOut);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gm.nrmBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, nrmOut);
+  }
+
+  function pabMul4(a, b, out) {
+    for (let r = 0; r < 4; r++) {
+      const a0 = a[r * 4], a1 = a[r * 4 + 1], a2 = a[r * 4 + 2], a3 = a[r * 4 + 3];
+      out[r * 4 + 0] = a0 * b[0] + a1 * b[4] + a2 * b[8]  + a3 * b[12];
+      out[r * 4 + 1] = a0 * b[1] + a1 * b[5] + a2 * b[9]  + a3 * b[13];
+      out[r * 4 + 2] = a0 * b[2] + a1 * b[6] + a2 * b[10] + a3 * b[14];
+      out[r * 4 + 3] = a0 * b[3] + a1 * b[7] + a2 * b[11] + a3 * b[15];
+    }
+  }
+
+  function trsToRowMat4(scale, rot, pos, out) {
+    const x = rot[0], y = rot[1], z = rot[2], w = rot[3];
+    const sx = scale[0], sy = scale[1], sz = scale[2];
+    const xx = x * x, yy = y * y, zz = z * z;
+    const xy = x * y, xz = x * z, yz = y * z;
+    const wx = w * x, wy = w * y, wz = w * z;
+    out[0] = (1 - 2 * (yy + zz)) * sx; out[1] = 2 * (xy + wz) * sx; out[2] = 2 * (xz - wy) * sx; out[3] = 0;
+    out[4] = 2 * (xy - wz) * sy; out[5] = (1 - 2 * (xx + zz)) * sy; out[6] = 2 * (yz + wx) * sy; out[7] = 0;
+    out[8] = 2 * (xz + wy) * sz; out[9] = 2 * (yz - wx) * sz; out[10] = (1 - 2 * (xx + yy)) * sz; out[11] = 0;
+    out[12] = pos[0]; out[13] = pos[1]; out[14] = pos[2]; out[15] = 1;
+  }
+
+  function sampleTrackVec3(keys, frame, fallback) {
+    if (!keys || keys.length === 0) return fallback;
+    if (frame <= keys[0].frame) return keys[0].value;
+    const last = keys[keys.length - 1];
+    if (frame >= last.frame) return last.value;
+    for (let i = 0; i < keys.length - 1; i++) {
+      const a = keys[i], b = keys[i + 1];
+      if (frame >= a.frame && frame <= b.frame) {
+        const t = b.frame > a.frame ? (frame - a.frame) / (b.frame - a.frame) : 0;
+        return [
+          a.value[0] + (b.value[0] - a.value[0]) * t,
+          a.value[1] + (b.value[1] - a.value[1]) * t,
+          a.value[2] + (b.value[2] - a.value[2]) * t
+        ];
+      }
+    }
+    return last.value;
+  }
+
+  function sampleTrackQuat(keys, frame) {
+    const norm = q => {
+      const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+      return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+    };
+    if (!keys || keys.length === 0) return [0, 0, 0, 1];
+    if (frame <= keys[0].frame) return norm(keys[0].value);
+    const last = keys[keys.length - 1];
+    if (frame >= last.frame) return norm(last.value);
+    for (let i = 0; i < keys.length - 1; i++) {
+      const a = keys[i], b = keys[i + 1];
+      if (frame >= a.frame && frame <= b.frame) {
+        const t = b.frame > a.frame ? (frame - a.frame) / (b.frame - a.frame) : 0;
+        const qa = norm(a.value), qb = norm(b.value);
+        let bx = qb[0], by = qb[1], bz = qb[2], bw = qb[3];
+        let dot = qa[0] * bx + qa[1] * by + qa[2] * bz + qa[3] * bw;
+        if (dot < 0) { dot = -dot; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+        if (dot > 0.9995) {
+          return norm([qa[0] + (bx - qa[0]) * t, qa[1] + (by - qa[1]) * t, qa[2] + (bz - qa[2]) * t, qa[3] + (bw - qa[3]) * t]);
+        }
+        const th = Math.acos(Math.min(1, dot));
+        const sn = Math.sin(th);
+        const w0 = Math.sin((1 - t) * th) / sn;
+        const w1 = Math.sin(t * th) / sn;
+        return [qa[0] * w0 + bx * w1, qa[1] * w0 + by * w1, qa[2] * w0 + bz * w1, qa[3] * w0 + bw * w1];
+      }
+    }
+    return norm(last.value);
+  }
+
+  function evalPabAnimDeltas(roleClip, timeSec, outDeltaMats) {
+    if (!pabSkeleton || !roleClip) return;
+    const bones = pabSkeleton.bones;
+    const n = bones.length;
+    const fps = roleClip.fps || 30;
+    const frame = Math.max(0, Math.min(roleClip.duration, timeSec)) * fps;
+    const byName = roleClip._trackMap;
+    const world = new Array(n);
+    const tmpDelta = new Float64Array(16);
+    const tmpLocal = new Float64Array(16);
+    const evalOne = idx => {
+      if (world[idx]) return world[idx];
+      const b = bones[idx];
+      const tr = byName.get(b.name);
+      const ds = tr ? sampleTrackVec3(tr.scales, frame, [1, 1, 1]) : [1, 1, 1];
+      const dr = tr ? sampleTrackQuat(tr.rots, frame) : [0, 0, 0, 1];
+      const dp = tr ? sampleTrackVec3(tr.poss, frame, [0, 0, 0]) : [0, 0, 0];
+      trsToRowMat4(ds, dr, dp, tmpDelta);
+      pabMul4(tmpDelta, b.localMatrix, tmpLocal);
+      const wm = new Float64Array(16);
+      if (b.parentIdx >= 0) {
+        pabMul4(tmpLocal, evalOne(b.parentIdx), wm);
+      } else {
+        wm.set(tmpLocal);
+      }
+      world[idx] = wm;
+      return wm;
+    };
+    for (let i = 0; i < n; i++) {
+      const wm = evalOne(i);
+      pabMul4(bones[i].invBindMatrix, wm, outDeltaMats[i]);
+    }
+  }
+
+  function buildHumanRestMatrices() {
+    if (!skeleton) return;
+    const bones = skeleton.bones;
+    const count = bones.length;
+    const headIdx = skeleton.headBoneIdx;
+    const headVar = skeleton.headVariations.kliff || skeleton.headVariations.myurdin || {};
+    humanRestSkinMats = new Array(count);
+    for (let i = 0; i < count; i++) {
+      const m = new Float64Array(16);
+      if (!bones[i].isHeadBone || i === headIdx) {
+        m[0] = m[5] = m[10] = m[15] = 1;
+      } else {
+        const src = headVar[String(i)] || bones[i].brawlerM1;
+        pabMul4(bones[i].invBindM1, src, m);
+      }
+      humanRestSkinMats[i] = m;
+    }
+  }
+
+  function buildSkelToPabMap() {
+    pabNameToIdx = new Map();
+    skelToPabIdx = [];
+    if (!pabSkeleton || !skeleton) return;
+    pabSkeleton.bones.forEach((b, i) => pabNameToIdx.set(b.name, i));
+    const fallbackPelvis = pabNameToIdx.get('Bip01 Pelvis') ?? 0;
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      let cur = i;
+      let found = -1;
+      let guard = 0;
+      while (cur >= 0 && guard++ < 64) {
+        const hit = pabNameToIdx.get(skeleton.bones[cur].name);
+        if (hit !== undefined) { found = hit; break; }
+        cur = skeleton.bones[cur].trueParent;
+      }
+      skelToPabIdx.push(found >= 0 ? found : fallbackPelvis);
+    }
+    finAtkAnimMats = pabSkeleton.bones.map(() => new Float64Array(16));
+    finVicAnimMats = pabSkeleton.bones.map(() => new Float64Array(16));
+    finSkinMatsAtk = skeleton.bones.map(() => new Float64Array(16));
+    finSkinMatsVic = skeleton.bones.map(() => new Float64Array(16));
+  }
+
+  function updateFinisherFrameMeshes(clip, timeSec) {
+    if (!clip || !pabSkeleton || !skeleton) return;
+    updateSkinMatrices();
+    evalPabAnimDeltas(clip.attacker, timeSec, finAtkAnimMats);
+    evalPabAnimDeltas(clip.victim, timeSec, finVicAnimMats);
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      const pi = skelToPabIdx[i];
+      pabMul4(skinMats[i], finAtkAnimMats[pi], finSkinMatsAtk[i]);
+      pabMul4(humanRestSkinMats[i], finVicAnimMats[pi], finSkinMatsVic[i]);
+    }
+    for (const k of Object.keys(glMeshes)) {
+      skinMeshWith(glMeshes, k, finSkinMatsAtk);
+      skinMeshWith(glMeshesVictim, k, finSkinMatsVic);
+    }
+  }
+
+  function render(ts) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -1735,11 +2115,45 @@
       canvas.height = h;
     }
 
-    if (skinDirty && skeleton) {
-      skinDirty = false;
-      updateSkinMatrices();
-      for (const k of Object.keys(glMeshes)) skinMesh(k);
-      updateStats();
+    const isFinMode = activeTab === 'finishers' && activeFinisherId && finisherClipsCache.has(activeFinisherId);
+    if (isFinMode) {
+      const clip = finisherClipsCache.get(activeFinisherId);
+      const dur = clip.attacker.duration || 1.0;
+      const totalF = clip.attacker.frameCount || 30;
+      if (finPlaying) {
+        const dt = finLastTs ? Math.min(0.1, (ts - finLastTs) / 1000) : 0;
+        finTimeSec += dt * finSpeed;
+        if (finTimeSec >= dur) {
+          finTimeSec = finLoop ? (finTimeSec % dur) : dur;
+          if (!finLoop) {
+            finPlaying = false;
+            const pb = document.getElementById('btnFinPlay');
+            if (pb) pb.textContent = 'Play';
+          }
+        }
+      }
+      finLastTs = ts;
+      const curFrame = Math.round(finTimeSec * (clip.attacker.fps || 30));
+      if (skinDirty || curFrame !== finLastFrameDrawn) {
+        skinDirty = false;
+        finLastFrameDrawn = curFrame;
+        updateFinisherFrameMeshes(clip, finTimeSec);
+        updateStats();
+        const scrub = document.getElementById('finScrub');
+        if (scrub) { scrub.max = String(totalF - 1); scrub.value = String(curFrame); paintRangeFill(scrub); }
+        const frEl = document.getElementById('finFrameReadout');
+        if (frEl) frEl.textContent = `Frame ${curFrame} / ${totalF - 1}`;
+        const tmEl = document.getElementById('finTimeReadout');
+        if (tmEl) tmEl.textContent = `${finTimeSec.toFixed(2)}s / ${dur.toFixed(2)}s`;
+      }
+    } else {
+      finLastTs = 0;
+      if (skinDirty && skeleton) {
+        skinDirty = false;
+        updateSkinMatrices();
+        for (const k of Object.keys(glMeshes)) skinMesh(k);
+        updateStats();
+      }
     }
 
     gl.viewport(0, 0, w, h);
@@ -1804,6 +2218,30 @@
     if (shadeId !== 2) {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+    }
+
+    // In Finishers mode, draw the full lit textured Victim (vanilla human 1_phm)
+    if (isFinMode && glMeshesVictim.body) {
+      gl.uniform1f(uniforms.showHL, 0.0);
+      const vicFallback = [0.64, 0.49, 0.40];
+      drawItemFrom(glMeshesVictim, 'body', 0, { diffuse: 'nude_scalp', normal: 'nude_scalp_n', color: vicFallback, rough: 0.74, normalStrength: normStr }, shadeId);
+      drawItemFrom(glMeshesVictim, 'body', 1, { diffuse: 'nude_hand',  normal: 'nude_hand_n',  color: vicFallback, rough: 0.74, normalStrength: normStr }, shadeId);
+      drawItemFrom(glMeshesVictim, 'body', 2, { diffuse: 'nude_body',  normal: 'nude_body_n',  color: vicFallback, rough: 0.70, normalStrength: normStr }, shadeId);
+      drawItemFrom(glMeshesVictim, 'head_kliff', null, { diffuse: 'head_kliff', normal: 'head_kliff_n', color: vicFallback, rough: 0.74, normalStrength: normStr }, shadeId);
+      drawItemFrom(glMeshesVictim, 'tooth', null, { diffuse: 'tooth', normal: null, color: [0.85, 0.80, 0.74], rough: 0.25 }, shadeId);
+      drawItemFrom(glMeshesVictim, 'eye_left', null, { diffuse: 'eye', normal: null, color: [0.88, 0.88, 0.88], rough: 0.08, isEye: true, eyeCenterU: 0.48926 }, shadeId);
+      drawItemFrom(glMeshesVictim, 'eye_right', null, { diffuse: 'eye', normal: null, color: [0.88, 0.88, 0.88], rough: 0.08, isEye: true, eyeCenterU: 0.51074 }, shadeId);
+      drawItemFrom(glMeshesVictim, 'underwear', null, { diffuse: null, normal: 'underwear_n', color: [0.22, 0.24, 0.30], rough: 0.90, normalStrength: normStr }, shadeId);
+      if (shadeId !== 2) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+      }
+      drawItemFrom(glMeshesVictim, 'eyebrow_kliff', null, { diffuse: 'eyebrow', normal: null, color: [0.09, 0.06, 0.04], rough: 0.80, alpha: shadeId !== 2 }, shadeId);
+      if (shadeId !== 2) {
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      }
     }
 
     gl.bindVertexArray(null);
@@ -2290,21 +2728,290 @@
     }
   }
 
+  function setFinisherCamera(name) {
+    document.querySelectorAll('#finCamSeg .seg-btn').forEach(b => {
+      const active = b.dataset.fcam === name;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    if (name === 'action') cam = { yaw: Math.PI - 1.12, pitch: 0.22, dist: 3.05, tx: 0.0, ty: 0.86, tz: 0.02 };
+    if (name === 'side')   cam = { yaw: Math.PI / 2, pitch: 0.10, dist: 3.05, tx: 0.0, ty: 0.84, tz: 0.02 };
+    if (name === 'front')  cam = { yaw: Math.PI, pitch: 0.14, dist: 3.25, tx: 0.0, ty: 0.86, tz: 0.0 };
+    if (name === 'low')    cam = { yaw: Math.PI - 1.25, pitch: -0.05, dist: 2.35, tx: 0.0, ty: 0.65, tz: 0.0 };
+  }
+
+  function updateFinisherSyncLabel() {
+    const el = document.getElementById('finAttackerSync');
+    if (!el || !skeleton) return;
+    const hLabel = HEAD_INFO[state.head] ? HEAD_INFO[state.head].label : 'Myurdin Head';
+    let modCount = 0;
+    for (let i = 0; i < skeleton.bones.length; i++) {
+      const s0 = skeleton.bones[i].brawlerScale;
+      const sc = state.boneScales[i];
+      if (sc && (Math.abs(sc[0] - s0[0]) > 1e-4 || Math.abs(sc[1] - s0[1]) > 1e-4 || Math.abs(sc[2] - s0[2]) > 1e-4)) modCount++;
+    }
+    el.textContent = modCount > 0 ? `${hLabel} · ${modCount} tweaks` : `${hLabel} · Vanilla Brawler`;
+  }
+
+  function updateFinisherBadge() {
+    const el = document.getElementById('finEnabledBadge');
+    if (el) el.textContent = `${finisherEnabledIds.size}/${finisherSummaries.length}`;
+  }
+
+  function renderFinisherList() {
+    const host = document.getElementById('finisherList');
+    if (!host) return;
+    host.innerHTML = '';
+    for (const f of finisherSummaries) {
+      const card = document.createElement('div');
+      card.className = 'fin-card' + (f.id === activeFinisherId ? ' active' : '');
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = finisherEnabledIds.has(f.id);
+      cb.setAttribute('aria-label', `Include ${f.name} in export`);
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => {
+        if (cb.checked) finisherEnabledIds.add(f.id);
+        else finisherEnabledIds.delete(f.id);
+        updateFinisherBadge();
+      });
+
+      const body = document.createElement('div');
+      body.className = 'fin-card-body';
+
+      const head = document.createElement('div');
+      head.className = 'fin-card-head';
+      const title = document.createElement('span');
+      title.className = 'fin-title';
+      title.textContent = f.name;
+      const badge = document.createElement('span');
+      badge.className = 'fin-badge';
+      badge.textContent = f.category;
+      head.append(title, badge);
+
+      const desc = document.createElement('div');
+      desc.className = 'fin-desc';
+      desc.textContent = f.description;
+
+      const meta = document.createElement('div');
+      meta.className = 'fin-meta';
+      meta.textContent = `${f.durationSec.toFixed(2)}s · ${f.frameCount}f · Impact f${f.impactFrame} · Donor: ${f.donorLabel}`;
+
+      body.append(head, desc, meta);
+      card.append(cb, body);
+
+      const activate = () => selectFinisher(f.id);
+      card.addEventListener('click', activate);
+      card.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+      });
+      host.appendChild(card);
+    }
+    updateFinisherBadge();
+  }
+
+  function indexRoleTracks(roleClip) {
+    const map = new Map();
+    if (roleClip && Array.isArray(roleClip.tracks)) {
+      for (const t of roleClip.tracks) map.set(t.bone, t);
+    }
+    roleClip._trackMap = map;
+  }
+
+  async function selectFinisher(id) {
+    activeFinisherId = id;
+    if (!finisherClipsCache.has(id) && invoke) {
+      const clip = await invoke('get_finisher_clip_cmd', { id });
+      indexRoleTracks(clip.attacker);
+      indexRoleTracks(clip.victim);
+      finisherClipsCache.set(id, clip);
+    }
+    finTimeSec = 0;
+    finLastFrameDrawn = -1;
+    finLastTs = 0;
+    skinDirty = true;
+    renderFinisherList();
+  }
+
+  async function ensureFinishersLoaded() {
+    if (!invoke) return;
+    if (finisherSummaries.length === 0) {
+      try {
+        finisherSummaries = await invoke('list_finishers_cmd');
+        for (const f of finisherSummaries) finisherEnabledIds.add(f.id);
+      } catch (err) {
+        showToast('Failed to load finishers: ' + err, 'err');
+        return;
+      }
+    }
+    if (!activeFinisherId && finisherSummaries.length > 0) {
+      await selectFinisher(finisherSummaries[0].id);
+    } else {
+      renderFinisherList();
+    }
+    updateFinisherSyncLabel();
+  }
+
+  function switchToTab(tabName) {
+    if (pendingDeletePresetId !== null && deletingPresetId === null) {
+      pendingDeletePresetId = null;
+      renderPresetList(lastPresets);
+    }
+    closeAllTooltips();
+    activeTab = tabName;
+    document.querySelectorAll('.tab').forEach(t => {
+      const active = t.dataset.tab === tabName;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.tab-body').forEach(tb => tb.classList.toggle('active', tb.id === `tab-${tabName}`));
+    if (tabName === 'finishers') {
+      setFinisherCamera('action');
+      finLastTs = 0;
+      finLastFrameDrawn = -1;
+      skinDirty = true;
+      ensureFinishersLoaded();
+    } else {
+      finLastTs = 0;
+      skinDirty = true;
+    }
+  }
+
   // ---- Wire Controls ----
   document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      if (pendingDeletePresetId !== null && deletingPresetId === null) {
-        pendingDeletePresetId = null;
-        renderPresetList(lastPresets);
-      }
-      closeAllTooltips();
-      document.querySelectorAll('.tab').forEach(t => {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
+    tab.addEventListener('click', () => switchToTab(tab.dataset.tab));
+  });
+
+  document.getElementById('linkFinToSculpt').addEventListener('click', () => switchToTab('groups'));
+  document.getElementById('btnFinSelectAll').addEventListener('click', () => {
+    finisherSummaries.forEach(f => finisherEnabledIds.add(f.id));
+    renderFinisherList();
+  });
+  document.getElementById('btnFinSelectNone').addEventListener('click', () => {
+    finisherEnabledIds.clear();
+    renderFinisherList();
+  });
+  document.getElementById('btnFinPlay').addEventListener('click', e => {
+    finPlaying = !finPlaying;
+    finLastTs = 0;
+    e.currentTarget.textContent = finPlaying ? 'Pause' : 'Play';
+  });
+  document.getElementById('btnFinLoop').addEventListener('click', e => {
+    finLoop = !finLoop;
+    e.currentTarget.setAttribute('aria-pressed', String(finLoop));
+  });
+  const stepFinisherFrame = delta => {
+    const clip = activeFinisherId && finisherClipsCache.get(activeFinisherId);
+    if (!clip) return;
+    finPlaying = false;
+    document.getElementById('btnFinPlay').textContent = 'Play';
+    const fps = clip.attacker.fps || 30;
+    const maxF = (clip.attacker.frameCount || 30) - 1;
+    const cur = Math.round(finTimeSec * fps);
+    const next = Math.max(0, Math.min(maxF, cur + delta));
+    finTimeSec = next / fps;
+    finLastFrameDrawn = -1;
+    skinDirty = true;
+  };
+  document.getElementById('btnFinPrev').addEventListener('click', () => stepFinisherFrame(-1));
+  document.getElementById('btnFinNext').addEventListener('click', () => stepFinisherFrame(1));
+  document.getElementById('finScrub').addEventListener('input', e => {
+    const clip = activeFinisherId && finisherClipsCache.get(activeFinisherId);
+    if (!clip) return;
+    finPlaying = false;
+    document.getElementById('btnFinPlay').textContent = 'Play';
+    finTimeSec = Number(e.target.value) / (clip.attacker.fps || 30);
+    finLastFrameDrawn = -1;
+    skinDirty = true;
+  });
+  document.querySelectorAll('#finSpeedSeg .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      finSpeed = Number(btn.dataset.speed) || 1.0;
+      document.querySelectorAll('#finSpeedSeg .seg-btn').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
       });
-      document.querySelectorAll('.tab-body').forEach(tb => tb.classList.toggle('active', tb.id === `tab-${tab.dataset.tab}`));
     });
+  });
+  document.querySelectorAll('#finCamSeg .seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => setFinisherCamera(btn.dataset.fcam));
+  });
+  document.getElementById('btnFinOpenDmm').addEventListener('click', () => {
+    if (finLastDmmFolder) openFolder(finLastDmmFolder);
+  });
+  document.getElementById('btnFinOpenZip').addEventListener('click', () => {
+    if (finLastZipDir) openFolder(finLastZipDir);
+  });
+  document.getElementById('btnExportFinishers').addEventListener('click', async () => {
+    const btn = document.getElementById('btnExportFinishers');
+    const st = document.getElementById('finGenStatus');
+    const actionsEl = document.getElementById('finGenActions');
+    const openDmmBtn = document.getElementById('btnFinOpenDmm');
+    const openZipBtn = document.getElementById('btnFinOpenZip');
+    const installToDmm = document.getElementById('finOptDmm').checked;
+    const exportZip = document.getElementById('finOptZip').checked;
+    const saveAs = document.getElementById('finOptSaveAs').checked;
+    const modName = document.getElementById('finModNameInput').value;
+    const enabledIds = Array.from(finisherEnabledIds);
+
+    let zipOutputPath = null;
+    if (exportZip && saveAs && dialog) {
+      const slug = modName.trim().replace(/\s+/g, '_') + '.zip';
+      const picked = await dialog.save({
+        title: 'Save Finishers Mod .zip Archive',
+        defaultPath: slug,
+        filters: [{ name: 'ZIP Archive', extensions: ['zip'] }]
+      });
+      if (!picked) return;
+      zipOutputPath = picked;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Exporting\u2026';
+    st.className = 'gen-status';
+    st.textContent = '';
+    actionsEl.classList.remove('open');
+    openDmmBtn.style.display = 'none';
+    openZipBtn.style.display = 'none';
+    finLastDmmFolder = null;
+    finLastZipDir = null;
+
+    try {
+      const g = await invoke('export_finishers_mod_cmd', {
+        req: { modName, enabledIds, installToDmm, exportZip, zipOutputPath }
+      });
+      const lines = [
+        `Exported ${g.modName} (Additive)`,
+        `${g.enabledCount} finisher(s) · ${g.fileCount} files · Zero vanilla replacements`
+      ];
+      if (g.dmmFolder) {
+        lines.push(`DMM: ${g.dmmFolder}`);
+        finLastDmmFolder = g.dmmFolder;
+        openDmmBtn.style.display = '';
+      }
+      if (g.zipPath) {
+        lines.push(`ZIP: ${g.zipPath}`);
+        const idx = Math.max(g.zipPath.lastIndexOf('\\'), g.zipPath.lastIndexOf('/'));
+        finLastZipDir = idx === 2 && g.zipPath[1] === ':'
+          ? g.zipPath.slice(0, 3)
+          : (idx > 0 ? g.zipPath.slice(0, idx) : appState.exportsDir);
+        openZipBtn.style.display = '';
+      }
+      st.className = 'gen-status ok';
+      st.textContent = lines.join('\n');
+      if (finLastDmmFolder || finLastZipDir) actionsEl.classList.add('open');
+      showToast(`Finishers mod exported: ${g.modName}`, 'ok');
+    } catch (err) {
+      st.className = 'gen-status err';
+      st.textContent = `Error: ${err}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Export Finishers Mod';
+    }
   });
 
   // Accessible dismissible ? info tips (single class-based controller)
@@ -2437,6 +3144,7 @@
     if (meta) meta.textContent = HEAD_INFO[headKey].id;
     const suffixText = document.getElementById('optSuffixText');
     if (suffixText) suffixText.textContent = `Append variant suffix (" - ${HEAD_INFO[headKey].label}")`;
+    updateFinisherSyncLabel();
     skinDirty = true;
   }
 
@@ -2672,6 +3380,25 @@
       }
     }
     if (optWriteDmm && !dp) optWriteDmm.checked = false;
+
+    const finDmmNote = document.getElementById('finDmmTargetNote');
+    const finOptDmm = document.getElementById('finOptDmm');
+    if (finDmmNote) {
+      finDmmNote.innerHTML = '';
+      if (dp) {
+        finDmmNote.textContent = 'Target: ' + dp;
+      } else {
+        finDmmNote.append('Not configured — ');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'link-btn';
+        btn.id = 'linkFinPickDmm';
+        btn.textContent = 'Pick folder\u2026';
+        btn.addEventListener('click', async () => { await pickDmmFolder(); });
+        finDmmNote.appendChild(btn);
+      }
+    }
+    if (finOptDmm && !dp) finOptDmm.checked = false;
   }
 
   async function pickGameFolder() {
@@ -2947,16 +3674,18 @@
       gl.deleteTexture(glTextures[key]);
       delete glTextures[key];
     }
-    for (const key of Object.keys(glMeshes)) {
-      const gm = glMeshes[key];
-      gl.deleteBuffer(gm.posBuf);
-      gl.deleteBuffer(gm.nrmBuf);
-      gl.deleteBuffer(gm.hlBuf);
-      gl.deleteBuffer(gm.uvBuf);
-      gl.deleteBuffer(gm.idxBuf);
-      gl.deleteBuffer(gm.wireIdxBuf);
-      gl.deleteVertexArray(gm.vao);
-      delete glMeshes[key];
+    for (const set of [glMeshes, glMeshesVictim]) {
+      for (const key of Object.keys(set)) {
+        const gm = set[key];
+        gl.deleteBuffer(gm.posBuf);
+        gl.deleteBuffer(gm.nrmBuf);
+        gl.deleteBuffer(gm.hlBuf);
+        gl.deleteBuffer(gm.uvBuf);
+        gl.deleteBuffer(gm.idxBuf);
+        gl.deleteBuffer(gm.wireIdxBuf);
+        gl.deleteVertexArray(gm.vao);
+        delete set[key];
+      }
     }
     meshesRaw = {};
   }
@@ -2974,8 +3703,9 @@
     document.getElementById('loadingMsg').textContent = 'Loading cached 3D meshes, 423-bone rig & textures...';
 
     try {
-      const [skData, mMeta, mBinRaw, tMeta, tBinRaw] = await Promise.all([
+      const [skData, pabData, mMeta, mBinRaw, tMeta, tBinRaw] = await Promise.all([
         invoke('get_asset_json', { name: 'skeleton.json' }),
+        invoke('get_asset_json', { name: 'phm_01_pab.json' }),
         invoke('get_asset_json', { name: 'meshes_meta.json' }),
         invoke('get_asset_binary', { name: 'meshes.bin' }),
         invoke('get_asset_json', { name: 'textures_meta.json' }),
@@ -2988,6 +3718,7 @@
       groupRepIdx = {};
 
       skeleton = skData;
+      pabSkeleton = pabData;
       meshesMeta = mMeta;
       const binBuf = toArrayBuffer(mBinRaw);
       texturesMeta = tMeta;
@@ -3014,15 +3745,7 @@
           : groupBoneIndices[def.id][0];
       }
 
-      for (const [key, m] of Object.entries(meshesMeta.meshes)) {
-        const pos = new Float32Array(binBuf, m.posOffset, m.vertCount * 3);
-        const uv = new Float32Array(binBuf, m.uvOffset, m.vertCount * 2);
-        const bones = new Int16Array(binBuf, m.bonesOffset, m.vertCount * 6);
-        const weights = new Float32Array(binBuf, m.weightsOffset, m.vertCount * 6);
-        const indices = new Uint32Array(binBuf, m.indicesOffset, m.idxCount);
-        const weldGroups = buildWeldGroups(pos, m.vertCount);
-        meshesRaw[key] = { pos, uv, bones, weights, indices, vertCount: m.vertCount, idxCount: m.idxCount, weldGroups };
-
+      const makeGlMesh = (m, uv, indices, weldGroups) => {
         const curPos = new Float32Array(m.vertCount * 3);
         const curNrm = new Float32Array(m.vertCount * 3);
         const curHl = new Float32Array(m.vertCount);
@@ -3065,13 +3788,29 @@
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wireIdx, gl.STATIC_DRAW);
 
         gl.bindVertexArray(null);
-        glMeshes[key] = {
+        return {
           vao, posBuf, nrmBuf, hlBuf, uvBuf, idxBuf, idxCount: indices.length,
           wireIdxBuf, wireIdxCount: wireIdx.length,
           submeshes: m.submeshes,
           curPos, curNrm, curHl, groupNrm
         };
+      };
+
+      for (const [key, m] of Object.entries(meshesMeta.meshes)) {
+        const pos = new Float32Array(binBuf, m.posOffset, m.vertCount * 3);
+        const uv = new Float32Array(binBuf, m.uvOffset, m.vertCount * 2);
+        const bones = new Int16Array(binBuf, m.bonesOffset, m.vertCount * 6);
+        const weights = new Float32Array(binBuf, m.weightsOffset, m.vertCount * 6);
+        const indices = new Uint32Array(binBuf, m.indicesOffset, m.idxCount);
+        const weldGroups = buildWeldGroups(pos, m.vertCount);
+        meshesRaw[key] = { pos, uv, bones, weights, indices, vertCount: m.vertCount, idxCount: m.idxCount, weldGroups };
+        glMeshes[key] = makeGlMesh(m, uv, indices, weldGroups);
+        glMeshesVictim[key] = makeGlMesh(m, uv, indices, weldGroups);
       }
+
+      buildHumanRestMatrices();
+      buildSkelToPabMap();
+      updateFinisherSyncLabel();
 
       buildGlobalControls();
       buildGroupControls();
@@ -3135,6 +3874,7 @@
       appState = await invoke('get_app_state');
       if (appState.settings.dmmModsPath) {
         document.getElementById('optWriteDmm').checked = true;
+        document.getElementById('finOptDmm').checked = true;
       }
       syncPathDisplays();
 

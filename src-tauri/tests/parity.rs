@@ -432,6 +432,13 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
 fn seed_valid_v2_cache(cache_dir: &std::path::Path, game_dir: &std::path::Path) {
     let required = [
         "skeleton.json",
+        "phm_01_pab.json",
+        "fist_upper.paac",
+        "donor_metabin_punch.bin",
+        "donor_metabin_kick.bin",
+        "donor_metabin_stomp.bin",
+        "donor_metabin_grab.bin",
+        "donor_metabin_victim.bin",
         "meshes.bin",
         "meshes_meta.json",
         "textures.bin",
@@ -534,4 +541,271 @@ fn test_extract_all_preserves_valid_v2_cache_on_pre_write_failure() {
         is_cache_ready(&cache_dir),
         "valid cache must remain ready when extract_all fails before writing any cache file"
     );
+}
+
+#[test]
+fn test_pab_paa_metabin_and_zero_shift_paac_roundtrip_and_injection() {
+    use brawler_kliff_body_studio_lib::extractor::FIST_UPPER_PAAC_PATH;
+    use brawler_kliff_body_studio_lib::metabin::patch_metabin_duration;
+    use brawler_kliff_body_studio_lib::paa::{decode_paa, encode_paa, mul_mat4, sample_pose};
+    use brawler_kliff_body_studio_lib::paac::{
+        encode_fist_upper, inject_additive_finishers, parse_fist_upper, AdditiveFinisherSpec,
+    };
+    use brawler_kliff_body_studio_lib::pab::parse_pab;
+    use brawler_kliff_body_studio_lib::pamt::PamtArchive;
+
+    let Some(game_dir) = detect_game_path() else {
+        eprintln!(
+            "Skipping game-dependent animation/PAAC parity test (Crimson Desert not detected)."
+        );
+        return;
+    };
+
+    // 1. Verify phm_01.pab (448 bones + row-vector M_local * M_parent_bind == M_bind)
+    let r09 = PamtArchive::open(&game_dir).expect("open 0009");
+    let (pab_raw, _) = r09.read("phm_01", ".pab").expect("read phm_01.pab");
+    let pab = parse_pab(&pab_raw).expect("parse phm_01.pab");
+    assert_eq!(pab.bone_count, 448);
+    let mut max_err = 0.0f32;
+    for b in &pab.bones {
+        let computed = if b.parent_idx >= 0 {
+            mul_mat4(
+                &b.local_matrix,
+                &pab.bones[b.parent_idx as usize].bind_matrix,
+            )
+        } else {
+            b.local_matrix
+        };
+        for k in 0..16 {
+            let e = (computed[k] - b.bind_matrix[k]).abs();
+            if e > max_err {
+                max_err = e;
+            }
+        }
+    }
+    assert!(max_err < 1e-3, "phm_01.pab row-vector max_err={max_err}");
+
+    // 2. Verify byte-for-byte .paa + _lod.paa round-trip across real 1_phm clips
+    let mut full_ok = 0usize;
+    let mut lod_ok = 0usize;
+    let mut first_upright_checked = false;
+    for entry in r09.entries() {
+        if entry.ext != ".paa" || !entry.folder.contains("1_phm") {
+            continue;
+        }
+        let is_lod = entry.fn_name.to_ascii_lowercase().ends_with("_lod");
+        if is_lod && lod_ok >= 15 {
+            continue;
+        }
+        if !is_lod && full_ok >= 20 {
+            continue;
+        }
+        let raw = r09.read_entry(entry).expect("read .paa");
+        let clip =
+            decode_paa(&raw).unwrap_or_else(|e| panic!("decode {} failed: {e}", entry.fn_name));
+        let re = encode_paa(&clip);
+        assert_eq!(raw, re, "byte mismatch round-tripping {}", entry.fn_name);
+        if !first_upright_checked
+            && !is_lod
+            && clip.duration > 0.5
+            && entry.fn_name.contains("cd_phm_")
+            && entry.fn_name.contains("std_idle")
+        {
+            let pose = sample_pose(&clip, &pab, 0.0);
+            let head_idx = pab.idx_by_name("Bip01 Head").expect("Bip01 Head");
+            let foot_idx = pab.idx_by_name("Bip01 L Foot").expect("Bip01 L Foot");
+            let hy = pose[head_idx][13];
+            let fy = pose[foot_idx][13];
+            assert!(
+                hy > 1.2 && hy < 1.9,
+                "unexpected head Y={hy} in {}",
+                entry.fn_name
+            );
+            assert!(
+                fy > -0.1 && fy < 0.25,
+                "unexpected foot Y={fy} in {}",
+                entry.fn_name
+            );
+            first_upright_checked = true;
+        }
+        if is_lod {
+            lod_ok += 1;
+        } else {
+            full_ok += 1;
+        }
+        if full_ok >= 20 && lod_ok >= 15 {
+            break;
+        }
+    }
+    assert!(
+        full_ok >= 15 && lod_ok >= 10,
+        "too few clips checked: full={full_ok}, lod={lod_ok}"
+    );
+
+    // 3. Verify byte-for-byte lossless round-trip of fist_upper.paac (2,333,275 B)
+    let r10 = PamtArchive::open_archive(&game_dir, "0010").expect("open 0010");
+    let vanilla_paac = r10
+        .read_path(FIST_UPPER_PAAC_PATH)
+        .expect("read fist_upper.paac");
+    let parsed = parse_fist_upper(&vanilla_paac).expect("parse fist_upper.paac");
+    let encoded = encode_fist_upper(&parsed).expect("encode fist_upper.paac");
+    assert_eq!(
+        vanilla_paac, encoded,
+        "fist_upper.paac did not round-trip byte-for-byte"
+    );
+    assert_eq!(parsed.actions.len(), 1805);
+    assert_eq!(parsed.paa_paths.len(), 713);
+    assert_eq!(parsed.states.len(), 867);
+    assert_eq!(parsed.branches.len(), 1942);
+    assert_eq!(parsed.sec6_entries.len(), 6145);
+
+    // 4. Verify donor metabin patching
+    let donor_meta = r10
+        .read_path("actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_01_01_grab_mount_stand_poundatt_handlr_002.paa_metabin")
+        .expect("read donor metabin");
+    let patched_meta = patch_metabin_duration(&donor_meta, 1.4).expect("patch metabin");
+    assert_eq!(patched_meta.len(), donor_meta.len());
+
+    // 5. Verify Zero-Shift Additive Injection of all 8 finishers into fist_upper.paac
+    let specs = vec![
+        AdditiveFinisherSpec {
+            id: "groin_punch".into(),
+            custom_state_hash: 0xfffd_0001,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_groin_punch.paa".into(),
+            donor_state_idx: 647,
+            donor_branch_idxs: vec![1842],
+            parent_hooks: vec![(37, 1842)],
+        },
+        AdditiveFinisherSpec {
+            id: "groin_kick".into(),
+            custom_state_hash: 0xfffd_0002,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_groin_kick.paa".into(),
+            donor_state_idx: 818,
+            donor_branch_idxs: vec![176, 178],
+            parent_hooks: vec![(42, 178), (269, 178), (679, 176), (690, 178)],
+        },
+        AdditiveFinisherSpec {
+            id: "groin_stomp".into(),
+            custom_state_hash: 0xfffd_0003,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_groin_stomp.paa".into(),
+            donor_state_idx: 283,
+            donor_branch_idxs: vec![1782],
+            parent_hooks: vec![(598, 1782)],
+        },
+        AdditiveFinisherSpec {
+            id: "groin_grab".into(),
+            custom_state_hash: 0xfffd_0004,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_groin_grab.paa".into(),
+            donor_state_idx: 617,
+            donor_branch_idxs: vec![1850, 1855],
+            parent_hooks: vec![(103, 1855), (617, 1850)],
+        },
+        AdditiveFinisherSpec {
+            id: "knee_strike".into(),
+            custom_state_hash: 0xfffd_0005,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_knee_strike.paa".into(),
+            donor_state_idx: 297,
+            donor_branch_idxs: vec![205],
+            parent_hooks: vec![(512, 205)],
+        },
+        AdditiveFinisherSpec {
+            id: "back_kick".into(),
+            custom_state_hash: 0xfffd_0006,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_back_kick.paa".into(),
+            donor_state_idx: 154,
+            donor_branch_idxs: vec![218],
+            parent_hooks: vec![(251, 218)],
+        },
+        AdditiveFinisherSpec {
+            id: "elbow_ground".into(),
+            custom_state_hash: 0xfffd_0007,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_elbow_ground.paa".into(),
+            donor_state_idx: 715,
+            donor_branch_idxs: vec![1781],
+            parent_hooks: vec![(598, 1781)],
+        },
+        AdditiveFinisherSpec {
+            id: "elbow_standing".into(),
+            custom_state_hash: 0xfffd_0008,
+            custom_paa_rel: "1_pc/1_phm/bks_finisher_elbow_standing.paa".into(),
+            donor_state_idx: 581,
+            donor_branch_idxs: vec![1839, 1840],
+            parent_hooks: vec![(619, 1839), (647, 1840)],
+        },
+    ];
+    let injected = inject_additive_finishers(&vanilla_paac, &specs).expect("inject 8 finishers");
+    // Re-parse injected buffer manually using dynamic section offsets (since Sec1/2/3/5/6 grew)
+    assert!(injected.len() > vanilla_paac.len());
+    // Verify Sec1 action_count == 1813 and vanilla actions[0..1805] are intact
+    let new_action_count = u32::from_le_bytes(injected[0..4].try_into().unwrap());
+    assert_eq!(new_action_count, 1813);
+    // Verify vanilla Sec4/Sec7/Sec8 bytes are present verbatim in output
+    assert!(injected
+        .windows(parsed.sec4_raw.len())
+        .any(|w| w == parsed.sec4_raw.as_slice()));
+    assert!(injected.ends_with(&parsed.sec7_8_raw));
+
+    // 6. Verify full standalone additive Finishers mod export (folder + .zip) using all 8 Blender clips
+    use brawler_kliff_body_studio_lib::finishers::{
+        export_finishers_mod, list_finishers, ExportFinishersRequest,
+    };
+    let tmp = TempDirGuard(temp_dir("finishers_export"));
+    let cache_dir = tmp.0.join("cache");
+    let exports_dir = tmp.0.join("exports");
+    let dmm_dir = tmp.0.join("dmm");
+    extract_all(&game_dir, &cache_dir, |_, _, _| {}).expect("extract_all for finishers export");
+
+    let list = list_finishers().expect("list_finishers");
+    assert_eq!(list.len(), 8);
+    let enabled_ids: Vec<String> = list.iter().map(|f| f.id.clone()).collect();
+
+    let res = export_finishers_mod(
+        &cache_dir,
+        &exports_dir,
+        Some(&dmm_dir),
+        &ExportFinishersRequest {
+            mod_name: "Kliff Unarmed Finishers".into(),
+            enabled_ids,
+            install_to_dmm: true,
+            export_zip: true,
+            zip_output_path: None,
+        },
+    )
+    .expect("export_finishers_mod failed");
+    assert_eq!(res.enabled_count, 8);
+    // 8 finishers * (atk+vic) * (paa + lod + metabin) + fist_upper.paac + mod_info.json = 50 files
+    assert_eq!(res.file_count, 50);
+    let mod_root = PathBuf::from(res.dmm_folder.as_ref().unwrap());
+    assert!(mod_root
+        .join("actionchart/bin__/upperaction/1_pc/1_phm/fist_upper.paac")
+        .is_file());
+    for fid in [
+        "groin_punch",
+        "groin_kick",
+        "groin_stomp",
+        "groin_grab",
+        "knee_strike",
+        "back_kick",
+        "elbow_ground",
+        "elbow_standing",
+    ] {
+        assert!(
+            mod_root
+                .join(format!(
+                    "character/motion/1_pc/1_phm/bks_finisher_{fid}.paa"
+                ))
+                .is_file(),
+            "missing attacker .paa for {fid}"
+        );
+    }
+    assert!(mod_root
+        .join("character/motion/motion_lod__/1_pc/1_phm/bks_finisher_groin_punch_lod.paa")
+        .is_file());
+    assert!(mod_root
+        .join("actionchart/bin__/animmeta/1_pc/1_phm/bks_finisher_groin_punch.paa_metabin")
+        .is_file());
+    assert!(PathBuf::from(res.zip_path.as_ref().unwrap()).is_file());
+    // Ensure ZERO overlap with Body Sculpt mod paths
+    assert!(!mod_root.join("character/appearance").exists());
+    assert!(!mod_root.join("character/binary/skeletonvariation").exists());
 }

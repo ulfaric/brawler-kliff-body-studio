@@ -1,4 +1,4 @@
-//! Parser and entry reader for Crimson Desert `0009/0.pamt` + `*.paz` archives.
+//! Parser and entry reader for Crimson Desert `0.pamt` + `*.paz` archives (`0009`, `0010`, etc.).
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -9,6 +9,7 @@ use crate::crypto::{decrypt_paz_entry, lz4_block_decompress};
 
 #[derive(Clone, Debug)]
 pub struct PazEntry {
+    pub folder: String,
     pub fn_name: String,
     pub ext: String,
     pub paz_idx: u8,
@@ -20,10 +21,13 @@ pub struct PazEntry {
 }
 
 pub struct PamtArchive {
+    archive_name: String,
     paz_dir: PathBuf,
     entries: Vec<PazEntry>,
     /// Index by lowercase `(filename, ext)` for O(1) lookup (last match wins, matching JS loop).
     by_fn_ext: HashMap<(String, String), usize>,
+    /// Index by normalized lowercase `folder/filename.ext` for exact path lookup.
+    by_path: HashMap<String, usize>,
 }
 
 fn read_u32(buf: &[u8], off: usize) -> Result<u32, String> {
@@ -106,7 +110,11 @@ fn build_trie_str(m: &HashMap<usize, (isize, String)>, leaf_ref: usize) -> Strin
 
 impl PamtArchive {
     pub fn open(game_dir: &Path) -> Result<Self, String> {
-        let paz_dir = game_dir.join("0009");
+        Self::open_archive(game_dir, "0009")
+    }
+
+    pub fn open_archive(game_dir: &Path, archive_name: &str) -> Result<Self, String> {
+        let paz_dir = game_dir.join(archive_name);
         let pamt_path = paz_dir.join("0.pamt");
         let d09 = fs::read(&pamt_path)
             .map_err(|e| format!("Failed to read {}: {}", pamt_path.display(), e))?;
@@ -122,14 +130,10 @@ impl PamtArchive {
         o = o
             .checked_add(4)
             .ok_or_else(|| "0.pamt folder trie offset overflow".to_string())?;
-        // Skip folder trie parsing once offset verified — filenames uniquely identify our targets
-        let s1_end = o
+        let f1 = parse_trie(&d09, o, s1)?;
+        o = o
             .checked_add(s1)
             .ok_or_else(|| "0.pamt folder trie size overflow".to_string())?;
-        if s1_end > d09.len() {
-            return Err("0.pamt folder trie out of bounds".into());
-        }
-        o = s1_end;
 
         let s2 = read_u32(&d09, o)? as usize;
         o = o
@@ -161,6 +165,7 @@ impl PamtArchive {
         let mut trc = 0usize;
         let mut total_records = 0usize;
         for _ in 0..fc {
+            let folder_ref = read_u32(&d09, o)? as usize;
             let start_idx = read_u32(&d09, o + 4)? as usize;
             let count = read_u32(&d09, o + 8)? as usize;
             let end_idx = start_idx
@@ -172,7 +177,7 @@ impl PamtArchive {
             total_records = total_records
                 .checked_add(count)
                 .ok_or_else(|| "0.pamt total record count overflow".to_string())?;
-            fes.push((start_idx, count));
+            fes.push((folder_ref, start_idx, count));
             o += 16;
         }
         if total_records > trc {
@@ -215,7 +220,12 @@ impl PamtArchive {
 
         let mut entries = Vec::with_capacity(trc);
         let mut by_fn_ext = HashMap::with_capacity(trc);
-        for (start_idx, count) in fes {
+        let mut by_path = HashMap::with_capacity(trc);
+        for (folder_ref, start_idx, count) in fes {
+            let folder = build_trie_str(&f1, folder_ref)
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase();
             for j in 0..count {
                 let ro = rs + (start_idx + j) * 20;
                 let fn_ref = read_u32(&d09, ro)? as usize;
@@ -228,11 +238,17 @@ impl PamtArchive {
                 let fn_name = build_trie_str(&f2, fn_ref);
 
                 let idx = entries.len();
-                by_fn_ext.insert(
-                    (fn_name.to_ascii_lowercase(), ext.to_ascii_lowercase()),
-                    idx,
-                );
+                let fn_low = fn_name.to_ascii_lowercase();
+                let ext_low = ext.to_ascii_lowercase();
+                let rel_path = if folder.is_empty() {
+                    format!("{fn_low}{ext_low}")
+                } else {
+                    format!("{folder}/{fn_low}{ext_low}")
+                };
+                by_fn_ext.insert((fn_low, ext_low), idx);
+                by_path.insert(rel_path, idx);
                 entries.push(PazEntry {
+                    folder: folder.clone(),
                     fn_name,
                     ext,
                     paz_idx: (flags & 0xFF) as u8,
@@ -246,14 +262,20 @@ impl PamtArchive {
         }
 
         Ok(Self {
+            archive_name: archive_name.to_string(),
             paz_dir,
             entries,
             by_fn_ext,
+            by_path,
         })
     }
 
     pub fn entry_count(&self) -> usize {
         self.entries.len()
+    }
+
+    pub fn entries(&self) -> &[PazEntry] {
+        &self.entries
     }
 
     pub fn get(&self, name_no_ext: &str, ext_with_dot: &str) -> Result<&PazEntry, String> {
@@ -265,8 +287,29 @@ impl PamtArchive {
             .get(&key)
             .map(|&i| &self.entries[i])
             .ok_or_else(|| {
-                format!("Missing required entry in 0009/0.pamt: {name_no_ext}{ext_with_dot}")
+                format!(
+                    "Missing required entry in {}/0.pamt: {name_no_ext}{ext_with_dot}",
+                    self.archive_name
+                )
             })
+    }
+
+    pub fn get_path(&self, rel_path: &str) -> Result<&PazEntry, String> {
+        let norm = rel_path.replace('\\', "/").to_ascii_lowercase();
+        self.by_path
+            .get(&norm)
+            .map(|&i| &self.entries[i])
+            .ok_or_else(|| {
+                format!(
+                    "Missing required path in {}/0.pamt: {rel_path}",
+                    self.archive_name
+                )
+            })
+    }
+
+    pub fn read_path(&self, rel_path: &str) -> Result<Vec<u8>, String> {
+        let entry = self.get_path(rel_path)?;
+        self.read_entry(entry)
     }
 
     pub fn read_entry(&self, entry: &PazEntry) -> Result<Vec<u8>, String> {
@@ -422,11 +465,14 @@ mod tests {
         let d = write_pamt("short_paz", b"");
         fs::write(d.0.join("0009").join("0.paz"), b"tiny").unwrap();
         let archive = PamtArchive {
+            archive_name: "0009".into(),
             paz_dir: d.0.join("0009"),
             entries: vec![],
             by_fn_ext: HashMap::new(),
+            by_path: HashMap::new(),
         };
         let entry = PazEntry {
+            folder: String::new(),
             fn_name: "bad".into(),
             ext: ".pac".into(),
             paz_idx: 0,

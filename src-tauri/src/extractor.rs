@@ -8,11 +8,38 @@ use std::fs;
 use std::path::Path;
 
 use crate::dds::decode_dds;
+use crate::metabin::validate_metabin;
+use crate::paac::parse_fist_upper;
+use crate::pab::parse_pab;
 use crate::pabc::build_skeleton_and_base_pabcs;
 use crate::pac::{extract_and_pack_meshes, push_aligned, MESH_DEFS};
 use crate::pamt::PamtArchive;
 use crate::settings::{CacheMeta, CACHE_VERSION};
 use crate::steam::validate_game_dir;
+
+pub const FIST_UPPER_PAAC_PATH: &str = "actionchart/bin__/upperaction/1_pc/1_phm/fist_upper.paac";
+pub const DONOR_METABINS: &[(&str, &str)] = &[
+    (
+        "donor_metabin_punch.bin",
+        "actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_01_01_grab_mount_stand_poundatt_handlr_002.paa_metabin",
+    ),
+    (
+        "donor_metabin_victim.bin",
+        "actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_00_00_abn_dam_cd_phm_basic_01_01_grab_mount_stand_poundatt_handlr_002.paa_metabin",
+    ),
+    (
+        "donor_metabin_kick.bin",
+        "actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_01_01_att_lk_phm_headlock_kneekick_02.paa_metabin",
+    ),
+    (
+        "donor_metabin_stomp.bin",
+        "actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_01_01_link_phm_jumpstepatt_elbowpress_00.paa_metabin",
+    ),
+    (
+        "donor_metabin_grab.bin",
+        "actionchart/bin__/animmeta/1_pc/1_phm/cd_phm_basic_01_01_att_nor_lk_move_mountto_threat_att_00.paa_metabin",
+    ),
+];
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,6 +251,29 @@ where
         .map_err(|e| format!("Serialize skeleton.json failed: {e}"))?;
     fs::write(cache_dir.join("skeleton.json"), skel_json.as_bytes())
         .map_err(|e| format!("Write skeleton.json failed: {e}"))?;
+
+    let pab_skel = parse_pab(&pab_buf)?;
+    let pab_json = serde_json::to_string(&pab_skel)
+        .map_err(|e| format!("Serialize phm_01_pab.json failed: {e}"))?;
+    fs::write(cache_dir.join("phm_01_pab.json"), pab_json.as_bytes())
+        .map_err(|e| format!("Write phm_01_pab.json failed: {e}"))?;
+
+    on_progress(
+        52,
+        "Extracting action templates",
+        "Reading fist_upper.paac and donor metabins from 0010 (read-only)...",
+    );
+    let archive10 = PamtArchive::open_archive(&game_dir, "0010")?;
+    let fist_paac = archive10.read_path(FIST_UPPER_PAAC_PATH)?;
+    parse_fist_upper(&fist_paac)?;
+    fs::write(cache_dir.join("fist_upper.paac"), &fist_paac)
+        .map_err(|e| format!("Write fist_upper.paac failed: {e}"))?;
+    for &(out_name, archive_path) in DONOR_METABINS {
+        let data = archive10.read_path(archive_path)?;
+        validate_metabin(&data)?;
+        fs::write(cache_dir.join(out_name), &data)
+            .map_err(|e| format!("Write {out_name} failed: {e}"))?;
+    }
 
     on_progress(
         58,

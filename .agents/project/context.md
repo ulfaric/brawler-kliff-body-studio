@@ -57,6 +57,7 @@ muscular body mods for Crimson Desert (Definitive Mod Manager compatible folders
 | 6 | Full `v1.json` preset schema compatibility | Settled |
 | 7 | No GitHub Actions; all checks and builds run locally on Windows | Settled |
 | 8 | Myurdin & Kliff are the only supported heads; incompatible `2_mon` Muskan head removed per owner decision | Settled (2026-12-30) |
+| 9 | Integrated Finishers tab: 8 original Blender-authored unarmed groin finishers (Punch, Kick, Stomp & Grind, Grab & Squeeze, Shoulder-Hold Knee, Back Kick, Ground Elbow Drop, Standing Elbow Strike) previewed on live Modified Brawler Kliff + Vanilla Human Victim; additive-only `fist_upper.paac` overlay (never replaces vanilla finishers, never modifies game files on disk) | Settled (2026-12-30) |
 
 ## Threat model
 

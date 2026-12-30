@@ -4,7 +4,12 @@
 pub mod crypto;
 pub mod dds;
 pub mod extractor;
+pub mod finishers;
+pub mod metabin;
 pub mod mod_gen;
+pub mod paa;
+pub mod paac;
+pub mod pab;
 pub mod pabc;
 pub mod pac;
 pub mod pamt;
@@ -19,6 +24,7 @@ use std::path::{Path, PathBuf};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager};
 
+use finishers::{ExportFinishersRequest, ExportFinishersResult, FinisherClipData, FinisherSummary};
 use mod_gen::{GenerateModRequest, GenerateModResult};
 use presets::PresetData;
 use settings::{AppSettings, CacheMeta};
@@ -161,7 +167,12 @@ async fn extract_game_assets(app: AppHandle, game_path: String) -> Result<CacheM
 
 #[tauri::command]
 fn get_asset_json(app: AppHandle, name: String) -> Result<serde_json::Value, String> {
-    let allowed = ["skeleton.json", "meshes_meta.json", "textures_meta.json"];
+    let allowed = [
+        "skeleton.json",
+        "phm_01_pab.json",
+        "meshes_meta.json",
+        "textures_meta.json",
+    ];
     if !allowed.contains(&name.as_str()) {
         return Err(format!("Unsupported asset JSON requested: {name}"));
     }
@@ -255,6 +266,35 @@ fn generate_mod_cmd(app: AppHandle, req: GenerateModRequest) -> Result<GenerateM
     mod_gen::generate_single_mod(&paths.cache_dir, &paths.exports_dir, dmm_dir, &req)
 }
 
+#[tauri::command]
+fn list_finishers_cmd() -> Result<Vec<FinisherSummary>, String> {
+    finishers::list_finishers()
+}
+
+#[tauri::command]
+fn get_finisher_clip_cmd(id: String) -> Result<FinisherClipData, String> {
+    finishers::get_finisher_clip(&id)
+}
+
+#[tauri::command]
+fn export_finishers_mod_cmd(
+    app: AppHandle,
+    req: ExportFinishersRequest,
+) -> Result<ExportFinishersResult, String> {
+    let paths = app_paths(&app)?;
+    if !settings::is_cache_ready(&paths.cache_dir) {
+        return Err("Game assets are not extracted yet. Complete setup first.".into());
+    }
+    let cfg = settings::load_settings(&paths.settings_file);
+    let dmm_dir = cfg
+        .dmm_mods_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(Path::new);
+    finishers::export_finishers_mod(&paths.cache_dir, &paths.exports_dir, dmm_dir, &req)
+}
+
 fn normalize_folder_path(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.len() == 2
@@ -302,6 +342,9 @@ pub fn run() {
             import_preset_file_cmd,
             export_preset_file_cmd,
             generate_mod_cmd,
+            list_finishers_cmd,
+            get_finisher_clip_cmd,
+            export_finishers_mod_cmd,
             open_folder_cmd,
         ])
         .run(tauri::generate_context!())

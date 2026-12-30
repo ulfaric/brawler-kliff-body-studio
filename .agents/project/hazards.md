@@ -26,6 +26,16 @@ Repository- and Windows-specific traps. See the shared VeilNet `hazards.md` for 
   `phm_00_nude_00_0001.pac`. By contrast, `Myurdin` (`0.037 mm`) and `Kliff` (`0.030 mm`) are native
   `1_phm` heads and match seamlessly, so Muskan is excluded and rejected by `generate_single_mod`.
 
+## Unarmed finishers & `.paac` / `.paa` invariants
+
+- **Compact `*_lod.paa` path is `character/motion/motion_lod__/1_pc/1_phm/<name>_lod.paa`**, NOT
+  `character/motion/1_pc/1_phm/`. Exporting `_lod.paa` into the wrong folder silently misses LOD playback.
+- **`fist_upper.paac` Section 3 (`867 × 288 B` states) is strictly sorted by ascending `u32 state_hash`
+  at `+0x18` (max `0xfffca0da`).** Appending custom states with hashes `> 0xfffca0da` (e.g.
+  `0xfffd0001..0xfffd0004`) keeps binary search valid with zero shifted vanilla indices across Sections 1–8.
+- **`0.pamt` archive `0010` holds `fist_upper.paac` and combat `.paa_metabin` files** (whereas `0009`
+  holds models, textures, `phm_01.pab`, and `.paa` motion clips). Both are read strictly read-only.
+
 ## Cache versioning & licensing
 
 - **Bump `CACHE_VERSION` (`src-tauri/src/settings.rs`)** whenever the extracted cache layout,
