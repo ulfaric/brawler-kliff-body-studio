@@ -85,6 +85,17 @@ pub fn patch_meshparam_example_kliff(raw_xml: &str) -> Result<String, String> {
     Ok(patched)
 }
 
+fn validate_eye_texture(dec: &crate::dds::DecodedDds) -> Result<(), String> {
+    let expected_len = (dec.width as usize)
+        .checked_mul(dec.height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .unwrap_or(0);
+    if dec.format != "RGBA8" || expected_len == 0 || dec.data.len() != expected_len {
+        return Err("Eye texture must be RGBA8".into());
+    }
+    Ok(())
+}
+
 /// Builds `phm_00_nude_01_0003_macduff_mp1.prefab` (2,098 B, `_modelPropertyIndex = 1`).
 fn build_mp1_prefab(pf0102: &[u8], pf0103mac: &[u8]) -> Result<Vec<u8>, String> {
     if pf0102.len() != 2098 || pf0103mac.len() != 2097 {
@@ -252,6 +263,9 @@ where
         );
         let (raw, expected_decomp) = archive.read(file_no_ext, ".dds")?;
         let dec = decode_dds(&raw, mip, &format!("{file_no_ext}.dds"), expected_decomp)?;
+        if key == "eye" {
+            validate_eye_texture(&dec)?;
+        }
         let offset = push_aligned(&mut tex_bin, &dec.data);
         tex_meta_map.insert(
             key.to_string(),
@@ -267,13 +281,6 @@ where
             },
         );
         if key == "eye" {
-            let expected_len = (dec.width as usize)
-                .checked_mul(dec.height as usize)
-                .and_then(|n| n.checked_mul(4))
-                .unwrap_or(0);
-            if dec.format != "RGBA8" || expected_len == 0 || dec.data.len() != expected_len {
-                return Err("Eye texture must be RGBA8".into());
-            }
             eye_data = Some((dec.width, dec.height, dec.data));
         }
     }
@@ -283,8 +290,8 @@ where
     let mut min_z = f32::INFINITY;
     let mut apex_idx = 0usize;
     let eye_verts = packed_meshes.eye_left_pos.len() / 3;
-    if eye_verts == 0 || ew == 0 || eh == 0 {
-        return Err("Eye mesh or texture is empty".into());
+    if eye_verts == 0 {
+        return Err("Eye mesh is empty".into());
     }
     for i in 0..eye_verts {
         let z = packed_meshes.eye_left_pos[i * 3 + 2];
@@ -341,4 +348,38 @@ where
 
     on_progress(100, "Ready", "Game assets extracted and cached.");
     Ok(meta)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_eye_texture;
+    use crate::dds::DecodedDds;
+
+    fn mk(width: u32, height: u32, format: &'static str, len: usize) -> DecodedDds {
+        DecodedDds {
+            width,
+            height,
+            format,
+            four_cc: if format == "RGBA8" {
+                "DXT1".into()
+            } else {
+                "BC5U".into()
+            },
+            data: vec![0u8; len],
+        }
+    }
+
+    #[test]
+    fn test_validate_eye_texture_checks_format_and_size() {
+        assert!(validate_eye_texture(&mk(4, 4, "RGBA8", 64)).is_ok());
+
+        let rg8 = validate_eye_texture(&mk(4, 4, "RG8", 32)).unwrap_err();
+        assert!(rg8.contains("Eye texture must be RGBA8"));
+
+        let zero = validate_eye_texture(&mk(0, 4, "RGBA8", 0)).unwrap_err();
+        assert!(zero.contains("Eye texture must be RGBA8"));
+
+        let trunc = validate_eye_texture(&mk(4, 4, "RGBA8", 60)).unwrap_err();
+        assert!(trunc.contains("Eye texture must be RGBA8"));
+    }
 }

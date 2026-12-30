@@ -146,10 +146,10 @@ pub fn decode_dds(
     let four_cc = String::from_utf8_lossy(&dds_buf[84..88]).into_owned();
     let header_size = 128usize;
 
-    let (block_bytes, format): (usize, &'static str) = match four_cc.as_str() {
-        "DXT1" => (8, "RGBA8"),
-        "DXT5" => (16, "RGBA8"),
-        "BC5U" => (16, "RG8"),
+    let (block_bytes, format, channels): (usize, &'static str, usize) = match four_cc.as_str() {
+        "DXT1" => (8, "RGBA8", 4),
+        "DXT5" => (16, "RGBA8", 4),
+        "BC5U" => (16, "RG8", 2),
         _ => return Err(format!("Unsupported DDS fourCC for {name}: {four_cc}")),
     };
 
@@ -221,13 +221,14 @@ pub fn decode_dds(
     let mut b_lut = [0u8; 8];
     let mut b_idx = [0usize; 16];
 
+    let out_len = (w as usize)
+        .checked_mul(h as usize)
+        .and_then(|n| n.checked_mul(channels))
+        .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
+    let mut out = crate::crypto::try_alloc_zeroed(out_len, "DDS output")?;
+    let mut b_off = data_off;
+
     if format == "RGBA8" {
-        let out_len = (w as usize)
-            .checked_mul(h as usize)
-            .and_then(|n| n.checked_mul(4))
-            .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
-        let mut out = crate::crypto::try_alloc_zeroed(out_len, "DDS output")?;
-        let mut b_off = data_off;
         let has_bc3_alpha = four_cc == "DXT5";
         for by in 0..bh {
             for bx in 0..bw {
@@ -274,27 +275,7 @@ pub fn decode_dds(
                 b_off += block_bytes;
             }
         }
-        let (mut cw, mut ch, mut cd) = (w, h, out);
-        for _ in 0..need_downsample {
-            let (nw, nh, nd) = downsample_2x(&cd, cw, ch, 4);
-            cw = nw;
-            ch = nh;
-            cd = nd;
-        }
-        Ok(DecodedDds {
-            width: cw,
-            height: ch,
-            format,
-            four_cc,
-            data: cd,
-        })
     } else {
-        let out_len = (w as usize)
-            .checked_mul(h as usize)
-            .and_then(|n| n.checked_mul(2))
-            .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
-        let mut out = crate::crypto::try_alloc_zeroed(out_len, "DDS output")?;
-        let mut b_off = data_off;
         for by in 0..bh {
             for bx in 0..bw {
                 decode_bc4_block(src_buf, b_off, &mut a_lut);
@@ -320,21 +301,22 @@ pub fn decode_dds(
                 b_off += block_bytes;
             }
         }
-        let (mut cw, mut ch, mut cd) = (w, h, out);
-        for _ in 0..need_downsample {
-            let (nw, nh, nd) = downsample_2x(&cd, cw, ch, 2);
-            cw = nw;
-            ch = nh;
-            cd = nd;
-        }
-        Ok(DecodedDds {
-            width: cw,
-            height: ch,
-            format,
-            four_cc,
-            data: cd,
-        })
     }
+
+    let (mut cw, mut ch, mut cd) = (w, h, out);
+    for _ in 0..need_downsample {
+        let (nw, nh, nd) = downsample_2x(&cd, cw, ch, channels);
+        cw = nw;
+        ch = nh;
+        cd = nd;
+    }
+    Ok(DecodedDds {
+        width: cw,
+        height: ch,
+        format,
+        four_cc,
+        data: cd,
+    })
 }
 
 #[cfg(test)]

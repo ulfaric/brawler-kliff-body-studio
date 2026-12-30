@@ -133,16 +133,16 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
         .ok_or_else(|| "PAC lod table size overflow".to_string())?;
     let mut p = checked_skip(buf, 85, lod_table_bytes)?;
     let sub_count = checked_u16(buf, p)? as usize;
-    p = checked_skip(buf, p, 2)?;
+    p += 2;
     let mut subs = Vec::with_capacity(sub_count.min(buf.len().saturating_sub(p) / 40 + 1));
     for _ in 0..sub_count {
         let l1 = checked_u8(buf, p)? as usize;
-        p = checked_skip(buf, p, 1)?;
+        p += 1;
         let name_end = checked_skip(buf, p, l1)?;
         let name1 = String::from_utf8_lossy(&buf[p..name_end]).into_owned();
         p = name_end;
         let l2 = checked_u8(buf, p)? as usize;
-        p = checked_skip(buf, p, 1)?;
+        p += 1;
         p = checked_skip(buf, p, l2)?;
         p = checked_skip(buf, p, 3)?;
         let mut fl = [0.0f32; 8];
@@ -179,7 +179,7 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
         });
     }
     let bone_count = checked_u16(buf, p)? as usize;
-    p = checked_skip(buf, p, 2)?;
+    p += 2;
     let bone_bytes = bone_count
         .checked_mul(4)
         .ok_or_else(|| "PAC bone hash table overflow".to_string())?;

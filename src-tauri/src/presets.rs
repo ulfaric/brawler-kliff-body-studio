@@ -116,6 +116,9 @@ pub fn save_preset(
 
 pub fn delete_preset(presets_dir: &Path, id: &str) -> Result<(), String> {
     let safe = sanitize_preset_name(id)?;
+    if safe != id {
+        return Err(format!("Invalid preset ID: {id}"));
+    }
     let p = presets_dir.join(format!("{safe}.json"));
     if p.exists() {
         fs::remove_file(&p).map_err(|e| format!("Failed to delete preset: {e}"))?;
@@ -189,4 +192,40 @@ pub fn export_preset_file(
     }
     fs::write(file_path, json).map_err(|e| format!("Failed to write preset file: {e}"))?;
     Ok(file_path.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDirGuard(std::path::PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn test_delete_preset_rejects_non_canonical_id() {
+        let dir = std::env::temp_dir().join(format!(
+            "bk_studio_preset_del_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let _guard = TempDirGuard(dir.clone());
+
+        fs::write(dir.join("Herov2.json"), b"{}").unwrap();
+        fs::write(dir.join("Hero.v2.json"), b"{}").unwrap();
+
+        let err = delete_preset(&dir, "Hero.v2").unwrap_err();
+        assert!(err.contains("Invalid preset ID"), "unexpected error: {err}");
+        assert!(dir.join("Herov2.json").is_file());
+        assert!(dir.join("Hero.v2.json").is_file());
+
+        delete_preset(&dir, "Herov2").unwrap();
+        assert!(!dir.join("Herov2.json").exists());
+        assert!(dir.join("Hero.v2.json").is_file());
+    }
 }
