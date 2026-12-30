@@ -123,7 +123,9 @@ where
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => {
-            return Err(format!("Failed to invalidate existing cache_meta.json: {e}"));
+            return Err(format!(
+                "Failed to invalidate existing cache_meta.json: {e}"
+            ));
         }
     }
 
