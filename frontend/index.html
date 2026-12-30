@@ -6,17 +6,24 @@
 <title>Brawler Kliff Body Studio</title>
 <style>
   :root {
-    --bg: #0c1016;
-    --panel: #141a23;
-    --panel-2: #1b2330;
-    --border: #2a3446;
-    --text: #e6edf3;
-    --muted: #8b9bb4;
+    --bg: #0a0d12;
+    --panel: #11161f;
+    --panel-2: #171e2a;
+    --panel-hover: #1c2433;
+    --border: #232c3b;
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --text: #eef2f7;
+    --muted: #8a99b0;
+    --dim: #64748b;
     --accent: #f59e0b;
     --accent-hover: #fbbf24;
-    --accent-dim: rgba(245, 158, 11, 0.16);
+    --accent-dim: rgba(245, 158, 11, 0.14);
+    --accent-ring: rgba(245, 158, 11, 0.45);
     --ok: #22c55e;
+    --ok-dim: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
     --err: #ef4444;
+    --err-dim: rgba(239, 68, 68, 0.14);
     --radius: 8px;
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -26,18 +33,38 @@
     margin: 0; padding: 0; height: 100%; width: 100%;
     overflow: hidden; background: var(--bg); color: var(--text);
     font-family: var(--font); font-size: 13px;
+    -webkit-font-smoothing: antialiased;
   }
+  :focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+
   .app {
     display: grid;
-    grid-template-columns: 1fr 430px;
+    grid-template-columns: minmax(0, 1fr) 400px;
     height: 100vh;
     width: 100vw;
   }
   .viewport-wrap {
     position: relative;
-    background: radial-gradient(circle at 50% 35%, #1c2432 0%, #0b0f15 75%);
+    background: radial-gradient(circle at 50% 35%, #192130 0%, #090c11 76%);
     overflow: hidden;
     user-select: none;
+    min-width: 0;
   }
   #glCanvas {
     display: block;
@@ -46,106 +73,182 @@
     cursor: grab;
   }
   #glCanvas:active { cursor: grabbing; }
+
+  /* Calm single-row viewport HUD */
   .vp-top {
     position: absolute; top: 12px; left: 12px; right: 12px;
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    justify-content: space-between; pointer-events: none;
+    display: flex; flex-wrap: nowrap; gap: 6px; align-items: center;
+    justify-content: space-between; pointer-events: none; z-index: 6;
+  }
+  .vp-bottom {
+    position: absolute; left: 12px; right: 12px; bottom: 12px;
+    display: flex; flex-wrap: nowrap; gap: 8px; align-items: center;
+    justify-content: space-between; pointer-events: none; z-index: 6;
   }
   .vp-group {
-    display: flex; gap: 4px; align-items: center; flex-wrap: wrap;
-    background: rgba(16, 22, 31, 0.86);
+    display: inline-flex; gap: 2px; align-items: center; flex-wrap: nowrap;
+    background: rgba(12, 16, 24, 0.84);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 4px;
+    padding: 3px;
     pointer-events: auto;
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .vp-sep {
+    width: 1px; height: 16px; background: var(--border);
+    margin: 0 3px; flex-shrink: 0;
   }
   .brand {
-    padding: 4px 10px; font-weight: 700; letter-spacing: 0.2px;
-    color: var(--text); display: flex; align-items: center; gap: 8px;
+    padding: 3px 8px; font-weight: 700; font-size: 12px; letter-spacing: 0.1px;
+    color: var(--text); display: inline-flex; align-items: center; gap: 7px;
+    white-space: nowrap;
   }
   .brand-dot {
-    width: 9px; height: 9px; border-radius: 50%; background: var(--accent);
-    box-shadow: 0 0 10px var(--accent);
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.65); flex-shrink: 0;
   }
   .btn {
     background: transparent; border: 1px solid transparent;
-    color: var(--muted); font: inherit; font-size: 12px;
-    padding: 5px 9px; border-radius: 6px; cursor: pointer;
-    transition: all 0.12s ease; white-space: nowrap;
+    color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 500;
+    padding: 4px 8px; border-radius: 5px; cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    white-space: nowrap; line-height: 1.2;
   }
-  .btn:hover { color: var(--text); background: rgba(255,255,255,0.06); }
+  .btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
   .btn.active {
     background: var(--accent-dim);
-    border-color: rgba(245, 158, 11, 0.55);
+    border-color: rgba(245, 158, 11, 0.5);
     color: #fde68a; font-weight: 600;
+  }
+  .btn-toggle {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.3px;
+    padding: 4px 7px;
   }
   .btn-solid {
     background: var(--panel-2); border: 1px solid var(--border);
-    color: var(--text); padding: 6px 11px; border-radius: 6px;
-    cursor: pointer; font: inherit; font-size: 12px;
+    color: var(--text); padding: 6px 10px; border-radius: 6px;
+    cursor: pointer; font: inherit; font-size: 12px; font-weight: 500;
+    transition: background 0.12s ease, border-color 0.12s ease;
+    white-space: nowrap;
   }
-  .btn-solid:hover { border-color: var(--muted); }
+  .btn-solid:hover { background: var(--panel-hover); border-color: #3a465b; }
+  .btn-solid:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary {
     background: var(--accent); border: 1px solid #d97706;
-    color: #111827; font-weight: 700; padding: 10px 14px;
+    color: #111827; font-weight: 700; padding: 9px 14px;
     border-radius: 7px; cursor: pointer; font: inherit; font-size: 13px;
-    width: 100%; transition: background 0.12s;
+    width: 100%; transition: background 0.12s ease, opacity 0.12s ease;
   }
   .btn-primary:hover { background: var(--accent-hover); }
   .btn-primary:disabled { opacity: 0.55; cursor: wait; }
   .btn-xs {
     background: transparent; border: 1px solid var(--border);
-    color: var(--muted); font-size: 11px; padding: 2px 6px;
-    border-radius: 4px; cursor: pointer;
+    color: var(--muted); font: inherit; font-size: 11px; font-weight: 500;
+    padding: 2px 7px; border-radius: 5px; cursor: pointer;
+    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    white-space: nowrap;
   }
-  .btn-xs:hover { color: var(--text); border-color: var(--muted); }
-  .btn-danger { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
-  .btn-danger:hover { background: rgba(239,68,68,0.16); color: #fecaca; }
+  .btn-xs:hover { color: var(--text); border-color: #3d4b63; background: rgba(255, 255, 255, 0.04); }
+  .btn-xs.active, .btn-xs[aria-pressed="true"] {
+    background: var(--accent-dim);
+    border-color: rgba(245, 158, 11, 0.5);
+    color: #fde68a;
+  }
+  .btn-danger { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+  .btn-danger:hover { background: var(--err-dim); border-color: rgba(239, 68, 68, 0.7); color: #fecaca; }
+  .btn-danger-solid {
+    background: var(--err); border: 1px solid #dc2626;
+    color: #ffffff; font-weight: 600;
+  }
+  .btn-danger-solid:hover { background: #dc2626; color: #ffffff; border-color: #b91c1c; }
 
-  .vp-bottom {
-    position: absolute; left: 12px; right: 12px; bottom: 12px;
-    display: flex; justify-content: space-between; align-items: flex-end;
-    gap: 8px; flex-wrap: wrap; pointer-events: none;
-  }
-  .vp-hint {
-    background: rgba(16, 22, 31, 0.78);
+  .vp-telemetry {
+    display: inline-flex; gap: 8px; align-items: center;
+    background: rgba(12, 16, 24, 0.84);
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 5px 10px;
-    font-size: 11px;
-    color: var(--muted);
-    pointer-events: auto;
-  }
-  .vp-stats {
-    background: rgba(16, 22, 31, 0.85);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 6px 10px;
     font-family: var(--mono);
     font-size: 11px;
+    font-variant-numeric: tabular-nums;
     color: #cbd5e1;
-    display: flex; gap: 12px; flex-wrap: wrap;
+    pointer-events: auto;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    white-space: nowrap;
   }
-  .vp-stats span b { color: var(--accent); font-weight: 600; }
-  .vp-stats span.locked b { color: var(--ok); }
+  .vp-telemetry b { color: var(--accent); font-weight: 600; }
+  .vp-telemetry .dot { color: var(--dim); }
+
+  /* Accessible ? info tips */
+  .tip-wrap {
+    position: relative; display: inline-flex; align-items: center;
+    pointer-events: auto;
+  }
+  .tip-btn {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted);
+    font-family: var(--mono); font-size: 10.5px; font-weight: 700;
+    line-height: 1; padding: 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  }
+  .tip-btn:hover, .tip-wrap.open .tip-btn {
+    color: #fde68a; border-color: rgba(245, 158, 11, 0.55); background: var(--accent-dim);
+  }
+  .tip-pop {
+    display: none;
+    position: absolute;
+    top: calc(100% + 7px); right: 0;
+    width: 260px;
+    padding: 9px 11px;
+    background: #141b26;
+    border: 1px solid #303d52;
+    border-radius: 8px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    color: #cbd5e1;
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 1.48;
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: normal;
+    z-index: 40;
+  }
+  .tip-wrap.tip-up .tip-pop {
+    top: auto; bottom: calc(100% + 8px); right: 0; width: 230px;
+  }
+  .tip-wrap.open .tip-pop,
+  .tip-wrap:hover .tip-pop,
+  .tip-wrap:focus-within .tip-pop { display: block; }
+  .tip-pop code {
+    font-family: var(--mono); font-size: 10.5px; color: #fde68a;
+  }
 
   .loading-overlay {
     position: absolute; inset: 0;
-    background: rgba(12, 16, 22, 0.92);
+    background: rgba(10, 13, 18, 0.92);
     display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 12px;
-    z-index: 20; font-size: 14px;
+    z-index: 20; font-size: 13px; color: #cbd5e1;
+    padding: 24px; text-align: center;
   }
   .spinner {
-    width: 30px; height: 30px;
-    border: 3px solid var(--border);
+    width: 28px; height: 28px;
+    border: 2.5px solid var(--border);
     border-top-color: var(--accent);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
+  /* Right Inspector Sidebar */
   .sidebar {
     background: var(--panel);
     border-left: 1px solid var(--border);
@@ -153,81 +256,131 @@
     flex-direction: column;
     height: 100vh;
     overflow: hidden;
+    min-width: 0;
   }
   .tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     border-bottom: 1px solid var(--border);
-    background: #10151d;
+    background: #0d1118;
     flex-shrink: 0;
   }
   .tab {
-    padding: 11px 6px; text-align: center; cursor: pointer;
-    color: var(--muted); font-weight: 600; font-size: 12px;
-    border-bottom: 2px solid transparent; transition: all 0.12s;
+    appearance: none; background: transparent; border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 12px 6px; text-align: center; cursor: pointer;
+    color: var(--muted); font: inherit; font-weight: 600; font-size: 12px;
+    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
   }
   .tab:hover { color: var(--text); }
-  .tab.active {
-    color: var(--accent);
+  .tab[aria-selected="true"], .tab.active {
+    color: #fde68a;
     border-bottom-color: var(--accent);
     background: var(--panel);
   }
   .tab-body {
     flex: 1;
     overflow-y: auto;
-    padding: 12px;
+    padding: 14px;
     display: none;
   }
   .tab-body.active { display: block; }
   .tab-body::-webkit-scrollbar { width: 8px; }
-  .tab-body::-webkit-scrollbar-thumb { background: #2c3749; border-radius: 4px; }
+  .tab-body::-webkit-scrollbar-thumb { background: #263142; border-radius: 4px; }
+  .tab-body::-webkit-scrollbar-track { background: transparent; }
 
-  .info-banner {
-    background: rgba(34, 197, 94, 0.08);
-    border: 1px solid rgba(34, 197, 94, 0.35);
-    color: #bbf7d0;
-    border-radius: 6px;
-    padding: 7px 10px;
-    font-size: 11.5px;
-    margin-bottom: 10px;
-    line-height: 1.4;
+  .tab-lead {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12px; color: var(--muted); margin-bottom: 12px; line-height: 1.4;
   }
 
   .section-title {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px;
-    color: var(--muted); margin: 12px 0 8px; font-weight: 700;
-    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.7px;
+    color: var(--muted); margin: 16px 0 8px; font-weight: 700;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
   }
   .section-title:first-child { margin-top: 0; }
+  .section-title-left {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
 
   .card {
     background: var(--panel-2);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 9px 10px;
-    margin-bottom: 8px;
-    transition: border-color 0.12s;
+    padding: 11px 12px;
+    margin-bottom: 10px;
   }
-  .card:hover, .card.hl { border-color: rgba(245, 158, 11, 0.5); }
-  .card.modified { border-left: 3px solid var(--accent); }
+
+  /* Filter toolbar */
+  .filter-bar {
+    display: flex; gap: 6px; align-items: center; margin-bottom: 8px;
+  }
+  .filter-bar input[type="text"] {
+    flex: 1; min-width: 0;
+    font-family: var(--font); font-size: 12px;
+    padding: 5px 8px;
+  }
+  .filter-pill {
+    padding: 5px 9px; font-size: 11px; flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hairline-separated inspector rows (space instead of heavy borders) */
+  .group-list {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .muscle-row {
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--border-subtle);
+    transition: background 0.12s ease;
+  }
+  .muscle-row:hover {
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .muscle-row.global-row {
+    padding: 9px 4px;
+  }
+  .muscle-empty {
+    padding: 18px 8px;
+    text-align: center;
+    color: var(--dim);
+    font-size: 12px;
+  }
 
   .row-head {
     display: flex; justify-content: space-between; align-items: center;
-    gap: 6px; margin-bottom: 6px;
+    gap: 8px; margin-bottom: 6px;
   }
-  .row-label { font-weight: 600; font-size: 12.5px; color: var(--text); }
-  .row-sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
-  .row-actions { display: flex; gap: 4px; align-items: center; }
+  .row-label {
+    font-weight: 600; font-size: 12.5px; color: var(--text);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .mod-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: transparent; flex-shrink: 0;
+    transition: background 0.12s ease;
+  }
+  .muscle-row.modified .mod-dot {
+    background: var(--accent);
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.55);
+  }
+  .row-sub {
+    font-size: 11px; color: var(--muted); line-height: 1.4;
+  }
+  .row-sub.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .row-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 
+  /* Slider row with 78px numeric input so 1.02571 never clips */
   .slider-row {
     display: grid;
-    grid-template-columns: 1fr 72px;
+    grid-template-columns: 1fr 78px;
     gap: 8px;
     align-items: center;
   }
   .slider-row.axis {
-    grid-template-columns: 44px 1fr 66px;
-    margin-top: 5px;
+    grid-template-columns: 46px 1fr 72px;
+    margin-top: 6px;
     font-size: 11px;
   }
   .axis-tag {
@@ -238,104 +391,217 @@
   .axis-tag.z { color: #60a5fa; }
 
   input[type="range"] {
-    width: 100%; accent-color: var(--accent); cursor: pointer; margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 18px;
+    background: transparent;
+    cursor: pointer;
+    margin: 0;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 99px;
+    background: linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--pct, 50%),
+      #273244 var(--pct, 50%),
+      #273244 100%
+    );
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    margin-top: -4.5px;
+    border-radius: 50%;
+    background: #fde68a;
+    border: 1.5px solid #d97706;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    transition: transform 0.1s ease, background 0.1s ease;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb {
+    background: #fef3c7;
+    transform: scale(1.08);
   }
   input[type="number"], input[type="text"] {
     width: 100%;
-    background: #0d121a;
+    background: #0b0f16;
     border: 1px solid var(--border);
     color: var(--text);
-    border-radius: 5px;
-    padding: 4px 6px;
+    border-radius: 6px;
+    padding: 4px 7px;
     font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
     font-size: 12px;
+    transition: border-color 0.12s ease;
   }
   input[type="number"]:focus, input[type="text"]:focus {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
   }
+
   .axis-panel {
     display: none;
-    border-top: 1px dashed var(--border);
+    border-top: 1px dashed var(--border-subtle);
     margin-top: 8px;
-    padding-top: 6px;
+    padding-top: 4px;
   }
   .axis-panel.open { display: block; }
 
   .check-row {
-    display: flex; align-items: center; gap: 8px; margin: 6px 0; cursor: pointer;
-    font-size: 12.5px;
+    display: flex; align-items: center; gap: 8px; margin: 7px 0; cursor: pointer;
+    font-size: 12.5px; color: var(--text);
   }
-  .check-row input { accent-color: var(--accent); cursor: pointer; }
+  .check-row input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+  .dest-group {
+    border-top: 1px solid var(--border-subtle);
+    margin-top: 10px;
+    padding-top: 8px;
+  }
+  .dest-sub {
+    margin: -2px 0 8px 22px;
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+    line-height: 1.4;
+  }
+  .link-btn {
+    background: none; border: 0; padding: 0; margin: 0;
+    color: #fbbf24; font: inherit; font-size: 11px; font-weight: 600;
+    cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
+  }
+  .link-btn:hover { color: #fde68a; }
+
   .btn-row { display: flex; gap: 6px; margin-bottom: 8px; }
   .btn-row .btn-solid { flex: 1; text-align: center; }
-  .preset-item {
-    display: flex; justify-content: space-between; align-items: center; gap: 6px;
-    background: #0f141d; border: 1px solid var(--border); border-radius: 6px;
-    padding: 6px 8px; margin-bottom: 6px;
+
+  .preset-list {
+    border-top: 1px solid var(--border-subtle);
+    margin-bottom: 8px;
   }
+  .preset-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 2px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .preset-meta { min-width: 0; flex: 1; }
+  .preset-name {
+    font-size: 12.5px; font-weight: 600; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .preset-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+
   .gen-status {
-    margin-top: 10px; padding: 10px; border-radius: 7px;
-    font-size: 12px; line-height: 1.45; white-space: pre-wrap;
-    word-break: break-all; display: none;
-    font-family: var(--mono);
+    margin-top: 10px; padding: 10px 11px; border-radius: 7px;
+    font-size: 11.5px; line-height: 1.48; white-space: pre-wrap;
+    word-break: break-word; display: none;
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
   }
   .gen-status.ok {
-    display: block; background: rgba(34, 197, 94, 0.12);
-    border: 1px solid rgba(34, 197, 94, 0.45); color: #bbf7d0;
+    display: block; background: var(--ok-dim);
+    border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0;
   }
   .gen-status.err {
-    display: block; background: rgba(239, 68, 68, 0.12);
-    border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca;
+    display: block; background: var(--err-dim);
+    border: 1px solid rgba(239, 68, 68, 0.4); color: #fecaca;
   }
+  .gen-actions {
+    display: none; gap: 6px; margin-top: 10px;
+  }
+  .gen-actions.open { display: flex; }
+
   .badge {
-    font-family: var(--mono); font-size: 10px; padding: 1px 5px;
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 10px; padding: 1px 6px;
     border-radius: 99px; background: var(--accent-dim); color: #fde68a;
+    font-weight: 600;
   }
+  .status-pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 2px 7px; border-radius: 99px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .status-pill.ok {
+    background: var(--ok-dim); color: #86efac; border-color: rgba(34, 197, 94, 0.35);
+  }
+  .status-pill.warn {
+    background: var(--accent-dim); color: #fde68a; border-color: rgba(245, 158, 11, 0.35);
+  }
+
   .seg-group {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 6px 0 6px;
   }
   .seg-btn {
-    background: #0d121a; border: 1px solid var(--border); color: var(--muted);
-    border-radius: 6px; padding: 7px 6px; font: inherit; font-size: 12px; font-weight: 600;
-    cursor: pointer; transition: all 0.12s; text-align: center;
+    background: #0b0f16; border: 1px solid var(--border); color: var(--muted);
+    border-radius: 6px; padding: 7px 8px; font: inherit; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.12s ease; text-align: center;
   }
-  .seg-btn:hover { color: var(--text); border-color: var(--muted); }
+  .seg-btn:hover { color: var(--text); border-color: #3a465b; }
   .seg-btn.active {
     background: var(--accent-dim); border-color: var(--accent); color: #fde68a;
   }
   .path-box {
-    background: #0d121a; border: 1px solid var(--border); border-radius: 5px;
+    background: #0b0f16; border: 1px solid var(--border); border-radius: 6px;
     padding: 6px 8px; font-family: var(--mono); font-size: 11px; color: #cbd5e1;
-    word-break: break-all; margin: 4px 0 6px; min-height: 28px;
+    word-break: break-all; margin: 5px 0 8px; min-height: 29px;
   }
-  .path-box.empty { color: var(--muted); font-style: italic; }
+  .path-box.empty { color: var(--dim); font-style: italic; }
+
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(8, 11, 16, 0.94);
+    position: fixed; inset: 0; background: rgba(7, 10, 14, 0.92);
     display: none; align-items: center; justify-content: center; z-index: 100;
     padding: 20px; backdrop-filter: blur(8px);
   }
   .modal-backdrop.open { display: flex; }
   .modal-card {
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-    width: 100%; max-width: 560px; padding: 24px;
-    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    width: 100%; max-width: 540px; padding: 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
   }
   .modal-title {
-    font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 10px;
-    margin: 0 0 6px;
+    font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 9px;
+    margin: 0 0 6px; color: var(--text);
   }
   .progress-wrap {
-    background: #0d121a; border: 1px solid var(--border); border-radius: 6px;
-    height: 10px; overflow: hidden; margin: 10px 0 6px;
+    background: #0b0f16; border: 1px solid var(--border); border-radius: 99px;
+    height: 8px; overflow: hidden; margin: 10px 0 6px;
   }
   .progress-bar {
     height: 100%; width: 0%; background: linear-gradient(90deg, #d97706, #fbbf24);
     transition: width 0.15s ease;
   }
   .progress-text {
-    font-family: var(--mono); font-size: 11px; color: var(--muted); min-height: 16px;
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 11px; color: var(--muted); min-height: 16px;
   }
+
+  /* Non-blocking dismissible toast host */
+  .toast-host {
+    position: fixed; left: 16px; bottom: 58px;
+    display: flex; flex-direction: column; gap: 8px;
+    z-index: 120; pointer-events: none; max-width: 360px;
+  }
+  .toast {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: #141b26; border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px; padding: 9px 11px;
+    color: var(--text); font-size: 12px; line-height: 1.4;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    pointer-events: auto;
+  }
+  .toast.ok { border-left-color: var(--ok); }
+  .toast.err { border-left-color: var(--err); }
+  .toast-msg { flex: 1; min-width: 0; word-break: break-word; }
+  .toast-close {
+    background: none; border: 0; color: var(--muted);
+    font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer;
+  }
+  .toast-close:hover { color: var(--text); }
 </style>
 </head>
 <body>
@@ -348,201 +614,239 @@
       <div id="loadingMsg">Loading Crimson Desert 3D meshes, 423-bone rig &amp; textures...</div>
     </div>
 
-    <div class="vp-top">
+    <div class="vp-top" role="toolbar" aria-label="Viewport controls">
       <div class="vp-group">
-        <div class="brand"><span class="brand-dot"></span>Brawler Kliff Body Studio</div>
+        <div class="brand"><span class="brand-dot" aria-hidden="true"></span>Brawler Kliff Studio</div>
+        <span class="vp-sep" aria-hidden="true"></span>
+        <div id="headSwitcher" style="display:inline-flex; gap:2px;" role="group" aria-label="Head variant">
+          <button type="button" class="btn active" data-head="myurdin" aria-pressed="true">Myurdin</button>
+          <button type="button" class="btn" data-head="kliff" aria-pressed="false">Kliff</button>
+        </div>
       </div>
 
-      <div class="vp-group" id="headSwitcher">
-        <button class="btn active" data-head="myurdin">Myurdin</button>
-        <button class="btn" data-head="kliff">Kliff</button>
-        <button class="btn" data-head="muskan">Muskan</button>
+      <div class="vp-group" id="compareSwitcher" role="group" aria-label="Comparison mode">
+        <button type="button" class="btn active" data-mode="custom" aria-pressed="true">Custom</button>
+        <button type="button" class="btn" data-mode="vanilla" aria-pressed="false">Brawler</button>
+        <button type="button" class="btn" data-mode="human" aria-pressed="false">Human</button>
       </div>
 
-      <div class="vp-group" id="compareSwitcher">
-        <button class="btn active" data-mode="custom">Your Custom</button>
-        <button class="btn" data-mode="vanilla">Vanilla Brawler</button>
-        <button class="btn" data-mode="human">Human 1.0x</button>
-      </div>
-
-      <div class="vp-group" id="shadingSwitcher">
-        <button class="btn active" data-shade="skin">Skin</button>
-        <button class="btn" data-shade="clay">Clay</button>
-        <button class="btn" data-shade="wire">Wire</button>
-        <button class="btn active" id="toggleUW">Underwear</button>
-        <button class="btn active" id="toggleHL">Highlight</button>
+      <div class="vp-group" id="shadingSwitcher" role="group" aria-label="Shading and overlays">
+        <button type="button" class="btn active" data-shade="skin" aria-pressed="true">Skin</button>
+        <button type="button" class="btn" data-shade="clay" aria-pressed="false">Clay</button>
+        <button type="button" class="btn" data-shade="wire" aria-pressed="false">Wire</button>
+        <span class="vp-sep" aria-hidden="true"></span>
+        <button type="button" class="btn btn-toggle active" id="toggleUW" title="Toggle underwear mesh" aria-label="Toggle underwear" aria-pressed="true">UW</button>
+        <button type="button" class="btn btn-toggle active" id="toggleHL" title="Toggle bone group hover highlight" aria-label="Toggle muscle group highlight" aria-pressed="true">HL</button>
       </div>
     </div>
 
     <div class="vp-bottom">
-      <div class="vp-group" id="camPresets">
-        <button class="btn active" data-cam="front">Front</button>
-        <button class="btn" data-cam="threeq">3/4</button>
-        <button class="btn" data-cam="back">Back (Lats)</button>
-        <button class="btn" data-cam="side">Side</button>
-        <button class="btn" data-cam="head">Head &amp; Neck</button>
+      <div class="vp-group" id="camPresets" role="group" aria-label="Camera presets">
+        <button type="button" class="btn active" data-cam="front">Front</button>
+        <button type="button" class="btn" data-cam="threeq">3/4</button>
+        <button type="button" class="btn" data-cam="back">Back</button>
+        <button type="button" class="btn" data-cam="side">Side</button>
+        <button type="button" class="btn" data-cam="head">Head</button>
       </div>
-      <div class="vp-stats">
-        <span>Height: <b id="statHeight">~189 cm</b></span>
-        <span>Muscle Tweaks: <b id="statModBones">0</b></span>
-        <span class="locked">Skeleton: <b>Vanilla Locked</b></span>
-        <span>Scale: <b id="statCharScale">1.02571</b></span>
+
+      <div class="vp-telemetry" aria-live="polite">
+        <span id="statHeight">~189 cm</span>
+        <span class="dot" aria-hidden="true">&middot;</span>
+        <span><b id="statModBones">0</b> tweaks</span>
+        <span class="dot" aria-hidden="true">&middot;</span>
+        <span><span id="statCharScale">1.02571</span>x</span>
+        <span class="tip-wrap tip-up">
+          <button type="button" class="tip-btn" aria-label="Camera controls help" aria-expanded="false">?</button>
+          <div class="tip-pop" role="tooltip">
+            <b>Camera Controls</b><br>
+            Left-drag: Orbit<br>
+            Right / Shift-drag: Pan<br>
+            Scroll wheel: Zoom<br>
+            Double-click: Reset to Front
+          </div>
+        </span>
       </div>
-      <div class="vp-hint">Left-drag: Orbit &bull; Right/Shift-drag: Pan &bull; Wheel: Zoom &bull; Dbl-click: Reset</div>
     </div>
   </div>
 
-  <aside class="sidebar">
-    <div class="tabs">
-      <div class="tab active" data-tab="groups">Muscle &amp; Body</div>
-      <div class="tab" data-tab="export">Presets &amp; Export</div>
-      <div class="tab" data-tab="settings">Settings</div>
+  <aside class="sidebar" aria-label="Body studio inspector">
+    <div class="tabs" role="tablist" aria-label="Inspector sections">
+      <button type="button" class="tab active" role="tab" id="tab-btn-groups" data-tab="groups" aria-selected="true" aria-controls="tab-groups">Sculpt</button>
+      <button type="button" class="tab" role="tab" id="tab-btn-export" data-tab="export" aria-selected="false" aria-controls="tab-export">Export</button>
+      <button type="button" class="tab" role="tab" id="tab-btn-settings" data-tab="settings" aria-selected="false" aria-controls="tab-settings">Settings</button>
     </div>
 
-    <div class="tab-body active" id="tab-groups">
-      <div class="info-banner">
-        All structural skeleton bones (joints, limbs, hands, fingers, feet, head, ears &amp; bone lengths) are <b>locked to vanilla</b>. Sliders adjust pure muscle-volume sub-bones only.
+    <div class="tab-body active" id="tab-groups" role="tabpanel" aria-labelledby="tab-btn-groups">
+      <div class="tab-lead">
+        <span>Pure muscle-volume sliders with symmetric L/R mirroring.</span>
+        <span class="tip-wrap">
+          <button type="button" class="tip-btn" aria-label="About locked skeleton allowlist" aria-expanded="false">?</button>
+          <div class="tip-pop" role="tooltip">
+            All structural skeleton bones (joints, limbs, hands, fingers, feet, head, ears &amp; bone lengths) stay <b>100% locked to vanilla</b>. Sliders only scale the strict <b>87-bone</b> symmetric muscle-volume allowlist using SSC 3&times;3 basis scaling.
+          </div>
+        </span>
       </div>
 
       <div class="section-title">
-        <span>Global Scales (.app_xml)</span>
-        <button class="btn-xs" id="btnResetGlobal">Reset Global</button>
+        <span>Global Scale</span>
+        <button type="button" class="btn-xs" id="btnResetGlobal">Reset</button>
       </div>
-      <div id="globalControls"></div>
+      <div class="group-list" id="globalControls"></div>
 
       <div class="section-title">
-        <span>14 Muscle-Volume Groups</span>
-        <button class="btn-xs" id="btnResetAllGroups">Reset All</button>
+        <span class="section-title-left">Muscle Groups <span class="badge" id="groupCountBadge">14</span></span>
+        <button type="button" class="btn-xs" id="btnResetAllGroups">Reset All</button>
       </div>
-      <div id="groupControls"></div>
+      <div class="filter-bar">
+        <input type="text" id="groupFilterInput" placeholder="Filter muscle groups..." aria-label="Filter muscle groups">
+        <button type="button" class="btn-xs filter-pill" id="btnFilterModified" aria-pressed="false">Modified (0)</button>
+      </div>
+      <div class="group-list" id="groupControls"></div>
     </div>
 
-    <div class="tab-body" id="tab-export">
-      <div class="section-title"><span>Quick Baseline</span></div>
-      <div class="btn-row">
-        <button class="btn-solid" id="btnQuickBrawler">Reset to Vanilla Brawler</button>
-      </div>
-
+    <div class="tab-body" id="tab-export" role="tabpanel" aria-labelledby="tab-btn-export">
       <div class="section-title">
-        <span>Saved Presets (JSON)</span>
+        <span>Presets</span>
         <div style="display:flex; gap:4px;">
-          <button class="btn-xs" id="btnImportPreset">Import...</button>
-          <button class="btn-xs" id="btnExportPreset">Export...</button>
+          <button type="button" class="btn-xs" id="btnImportPreset">Import…</button>
+          <button type="button" class="btn-xs" id="btnExportPreset">Export…</button>
         </div>
       </div>
-      <div style="display:flex; gap:6px; margin-bottom:8px;">
-        <input type="text" id="presetNameInput" placeholder="Preset name (e.g. v1, Huge Shoulders)">
-        <button class="btn-solid" id="btnSavePreset" style="flex-shrink:0;">Save</button>
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <input type="text" id="presetNameInput" placeholder="Preset name (e.g. v1, Heroic)" aria-label="Preset name">
+        <button type="button" class="btn-solid" id="btnSavePreset" style="flex-shrink:0;">Save</button>
       </div>
-      <div id="presetList"></div>
+      <div class="preset-list" id="presetList"></div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button type="button" class="btn-solid" id="btnQuickBrawler">Reset Sculpt to Vanilla Brawler</button>
+      </div>
 
-      <div class="section-title" style="margin-top:16px;"><span>Single-Mod Generator (Kliff-Only)</span></div>
-      <div class="card" style="padding:12px;">
-        <div class="row-sub" style="margin-bottom:8px; color:#93c5fd; line-height:1.45;">
-          Emits ONE Kliff-only mod using slot <b>phm_00_nude_01_0003_macduff</b><br>
-          (<code>character/bin__/prefab/...</code> + native 1_phm <b>phm_00_nude_01_0003.pabc</b> + patched <code>meshparam_example_kliff.xml</code>).<br>
-          All 192 Barber options work, zero face-to-head gap, round human ears, muscular normal map, working wings &amp; ZERO NPCs affected.
+      <div class="section-title" style="margin-top:18px;">
+        <span class="section-title-left">Single-Mod Export</span>
+        <span class="tip-wrap">
+          <button type="button" class="tip-btn" aria-label="Mod export technical details" aria-expanded="false">?</button>
+          <div class="tip-pop" role="tooltip">
+            Emits one Kliff-only mod targeting slot <code>phm_00_nude_01_0003_macduff</code> with native <code>1_phm</code> skeleton <code>phm_00_nude_01_0003.pabc</code>, binary prefab under <code>character/bin__/prefab/</code>, and patched <code>meshparam_example_kliff.xml</code> keeping all 192 Barber Shop options intact. Zero NPCs are affected.
+          </div>
+        </span>
+      </div>
+      <div class="card">
+        <div class="row-sub" style="margin-bottom:10px;">
+          Kliff-only mod using native <code>1_phm</code> heads with zero face-to-head gap.
         </div>
 
-        <label class="row-label" style="display:block; margin:8px 0 4px;">Mod Name Prefix</label>
+        <label class="row-label" for="modPrefixInput" style="display:block; margin-bottom:4px;">Mod Name</label>
         <input type="text" id="modPrefixInput" value="Brawler Kliff Custom">
 
-        <div class="row-label" style="margin:10px 0 2px;">Head Variant <span class="row-sub">(single selection, synced with viewport)</span></div>
-        <div class="seg-group" id="exportHeadSeg">
-          <button type="button" class="seg-btn active" data-head="myurdin">Myurdin</button>
-          <button type="button" class="seg-btn" data-head="kliff">Kliff</button>
-          <button type="button" class="seg-btn" data-head="muskan">Muskan</button>
+        <div class="row-label" style="margin:12px 0 2px;">Head Variant</div>
+        <div class="seg-group" id="exportHeadSeg" role="group" aria-label="Export head variant">
+          <button type="button" class="seg-btn active" data-head="myurdin" aria-pressed="true">Myurdin</button>
+          <button type="button" class="seg-btn" data-head="kliff" aria-pressed="false">Kliff</button>
         </div>
-        <div class="row-sub" id="exportHeadMeta" style="margin-bottom:6px;">phm_00_head_00_0418</div>
+        <div class="row-sub mono" id="exportHeadMeta">phm_00_head_00_0418</div>
 
-        <div class="row-label" style="margin:10px 0 4px;">Output Options</div>
-        <label class="check-row"><input type="checkbox" id="optMinimal" checked> Minimal clothing unequipped (underwear only)</label>
-        <label class="check-row"><input type="checkbox" id="optSuffix" checked> Append variant suffix (" - Myurdin Head", etc.)</label>
-        <label class="check-row"><input type="checkbox" id="optWriteDmm"> Install directly to DMM mods folder</label>
-        <div class="row-sub" id="dmmTargetNote" style="margin:0 0 6px 24px;">Not configured — <a href="#" id="linkPickDmm" style="color:#fbbf24;">Pick folder...</a></div>
-        <label class="check-row"><input type="checkbox" id="optZip" checked> Export standalone .zip archive</label>
-        <label class="check-row" style="margin-left:22px;"><input type="checkbox" id="optSaveAs"> Choose .zip location with Save As dialog</label>
-
-        <div style="margin-top:12px;">
-          <button class="btn-primary" id="btnGenerateMod">Generate Single Mod</button>
+        <div style="margin-top:10px;">
+          <label class="check-row"><input type="checkbox" id="optMinimal" checked> Minimal clothing (underwear only)</label>
+          <label class="check-row"><input type="checkbox" id="optSuffix" checked> Append variant suffix (" - Myurdin Head")</label>
         </div>
-        <div class="gen-status" id="genStatus"></div>
+
+        <div class="dest-group">
+          <div class="row-label" style="font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); margin-bottom:4px;">Destinations</div>
+          <label class="check-row"><input type="checkbox" id="optWriteDmm"> Install to DMM mods folder</label>
+          <div class="dest-sub" id="dmmTargetNote">Not configured — <button type="button" class="link-btn" id="linkPickDmm">Pick folder…</button></div>
+          <label class="check-row"><input type="checkbox" id="optZip" checked> Export standalone .zip archive</label>
+          <label class="check-row" style="margin-left:22px; color:var(--muted); font-size:12px;"><input type="checkbox" id="optSaveAs"> Choose location with Save As…</label>
+        </div>
+
+        <div style="margin-top:14px;">
+          <button type="button" class="btn-primary" id="btnGenerateMod">Generate Mod</button>
+        </div>
+        <div class="gen-status" id="genStatus" role="status" aria-live="polite"></div>
+        <div class="gen-actions" id="genActions">
+          <button type="button" class="btn-solid" id="btnOpenLastDmm" style="flex:1; display:none;">Open Mod Folder</button>
+          <button type="button" class="btn-solid" id="btnOpenLastZipDir" style="flex:1; display:none;">Open Exports Folder</button>
+        </div>
       </div>
     </div>
 
-    <div class="tab-body" id="tab-settings">
-      <div class="section-title"><span>Crimson Desert Game Path</span></div>
+    <div class="tab-body" id="tab-settings" role="tabpanel" aria-labelledby="tab-btn-settings">
+      <div class="section-title">
+        <span>Game Installation</span>
+        <span class="status-pill warn" id="setCacheBadge">Needs Setup</span>
+      </div>
       <div class="card">
-        <div class="row-sub">Assets are extracted locally from your own copy of Crimson Desert (<code>0009/0.pamt</code>). Zero game files are bundled in this app.</div>
+        <div class="row-sub">Assets are extracted locally from your copy of Crimson Desert (<code>0009/0.pamt</code>). Zero game files are bundled.</div>
         <div class="path-box empty" id="setGamePath">Not set</div>
-        <div class="btn-row" style="margin-bottom:6px;">
-          <button class="btn-solid" id="btnSetDetectGame">Auto-Detect</button>
-          <button class="btn-solid" id="btnSetBrowseGame">Browse...</button>
+        <div class="btn-row">
+          <button type="button" class="btn-solid" id="btnSetDetectGame">Auto-Detect</button>
+          <button type="button" class="btn-solid" id="btnSetBrowseGame">Browse…</button>
         </div>
-        <button class="btn-primary" id="btnReextract" style="padding:8px 12px; font-size:12px;">Re-extract Game Assets</button>
-        <div id="settingsExtractProgress" style="display:none; margin-top:8px;">
+        <button type="button" class="btn-solid" id="btnReextract" style="width:100%;">Re-extract Game Assets</button>
+        <div id="settingsExtractProgress" style="display:none; margin-top:10px;">
           <div class="progress-wrap"><div class="progress-bar" id="setProgBar"></div></div>
           <div class="progress-text" id="setProgText"></div>
         </div>
-        <div class="row-sub" id="setCacheInfo" style="margin-top:8px;"></div>
+        <div class="row-sub mono" id="setCacheInfo" style="margin-top:8px;"></div>
       </div>
 
-      <div class="section-title"><span>DMM Mods Output Folder</span></div>
+      <div class="section-title"><span>DMM Mods Folder</span></div>
       <div class="card">
-        <div class="row-sub">Optional. When set, you can install the generated mod straight into your Definitive Mod Manager <code>mods</code> directory.</div>
+        <div class="row-sub">Optional folder for direct Definitive Mod Manager installs.</div>
         <div class="path-box empty" id="setDmmPath">Not configured</div>
         <div class="btn-row" style="margin-bottom:0;">
-          <button class="btn-solid" id="btnSetBrowseDmm">Browse...</button>
-          <button class="btn-solid" id="btnSetClearDmm">Clear</button>
-          <button class="btn-solid" id="btnOpenDmm">Open</button>
+          <button type="button" class="btn-solid" id="btnSetBrowseDmm">Browse…</button>
+          <button type="button" class="btn-solid" id="btnSetClearDmm">Clear</button>
+          <button type="button" class="btn-solid" id="btnOpenDmm">Open</button>
         </div>
       </div>
 
       <div class="section-title"><span>Local App Data</span></div>
       <div class="card">
-        <div class="row-sub">Extracted cache, presets, settings, and default .zip exports:</div>
+        <div class="row-sub">Cached assets, presets, settings, and default .zip exports.</div>
         <div class="path-box" id="setAppDataPath">Loading...</div>
         <div class="btn-row" style="margin-bottom:0;">
-          <button class="btn-solid" id="btnOpenPresets">Open Presets</button>
-          <button class="btn-solid" id="btnOpenExports">Open Exports</button>
+          <button type="button" class="btn-solid" id="btnOpenPresets">Open Presets</button>
+          <button type="button" class="btn-solid" id="btnOpenExports">Open Exports</button>
         </div>
       </div>
     </div>
   </aside>
 </div>
 
-<div class="modal-backdrop" id="setupModal">
+<div class="modal-backdrop" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupModalTitle">
   <div class="modal-card">
-    <h2 class="modal-title"><span class="brand-dot"></span>First-Run Setup — Brawler Kliff Body Studio</h2>
+    <h2 class="modal-title" id="setupModalTitle"><span class="brand-dot" aria-hidden="true"></span>First-Run Setup — Brawler Kliff Body Studio</h2>
     <p class="row-sub" style="font-size:12px; line-height:1.5; margin:0 0 14px;">
-      This app bundles <b>zero copyrighted Crimson Desert assets</b>. It extracts the 3D meshes, textures, skeleton rig, and templates directly from your own installed copy of Crimson Desert into your local app data folder.
+      This app bundles <b>zero copyrighted Crimson Desert assets</b>. It extracts the 3D meshes, textures, skeleton rig, and templates directly from your installed copy of Crimson Desert into your local app-data folder.
     </p>
 
     <div class="row-label">Crimson Desert Install Folder</div>
     <div class="path-box empty" id="setupGamePath">Searching Steam libraries...</div>
     <div class="btn-row">
-      <button class="btn-solid" id="btnSetupDetect">Auto-Detect</button>
-      <button class="btn-solid" id="btnSetupBrowseGame">Browse...</button>
+      <button type="button" class="btn-solid" id="btnSetupDetect">Auto-Detect</button>
+      <button type="button" class="btn-solid" id="btnSetupBrowseGame">Browse…</button>
     </div>
 
-    <div class="row-label" style="margin-top:10px;">DMM Mods Output Folder <span class="row-sub">(optional)</span></div>
+    <div class="row-label" style="margin-top:12px;">DMM Mods Folder <span class="row-sub">(optional)</span></div>
     <div class="path-box empty" id="setupDmmPath">Not configured (you can still export standalone .zip files)</div>
     <div class="btn-row">
-      <button class="btn-solid" id="btnSetupBrowseDmm">Browse...</button>
-      <button class="btn-solid" id="btnSetupClearDmm">Clear</button>
+      <button type="button" class="btn-solid" id="btnSetupBrowseDmm">Browse…</button>
+      <button type="button" class="btn-solid" id="btnSetupClearDmm">Clear</button>
     </div>
 
-    <div id="setupProgressWrap" style="display:none; margin-top:8px;">
+    <div id="setupProgressWrap" style="display:none; margin-top:10px;">
       <div class="progress-wrap"><div class="progress-bar" id="setupProgBar"></div></div>
       <div class="progress-text" id="setupProgText"></div>
     </div>
-    <div class="gen-status" id="setupError"></div>
+    <div class="gen-status" id="setupError" role="alert"></div>
 
-    <div style="margin-top:14px;">
-      <button class="btn-primary" id="btnSetupExtract">Extract Game Assets &amp; Launch Studio</button>
+    <div style="margin-top:16px;">
+      <button type="button" class="btn-primary" id="btnSetupExtract">Extract Game Assets &amp; Launch Studio</button>
     </div>
   </div>
 </div>
+
+<div class="toast-host" id="toastHost" aria-live="polite" aria-atomic="true"></div>
 
 <script>
 (() => {
@@ -555,9 +859,52 @@
 
   const HEAD_INFO = {
     myurdin: { label: 'Myurdin Head', id: 'phm_00_head_00_0418' },
-    kliff:   { label: 'Kliff Head',   id: 'phm_00_head_00_0001_macduff' },
-    muskan:  { label: 'Muskan Head',  id: 'cd_m0001_00_muscan_head_0002' }
+    kliff:   { label: 'Kliff Head',   id: 'phm_00_head_00_0001_macduff' }
   };
+
+  let pendingDeletePresetId = null;
+  let lastGeneratedDmmFolder = null;
+  let lastGeneratedZipDir = null;
+  let groupFilterText = '';
+  let groupFilterModifiedOnly = false;
+  let lastModifiedGroupCount = 0;
+
+  function showToast(message, kind = 'info') {
+    const host = document.getElementById('toastHost');
+    if (!host) return;
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (kind === 'ok' ? ' ok' : (kind === 'err' ? ' err' : ''));
+    const msg = document.createElement('div');
+    msg.className = 'toast-msg';
+    msg.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'toast-close';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    close.textContent = '\u00d7';
+    close.addEventListener('click', () => toast.remove());
+    toast.append(msg, close);
+    host.appendChild(toast);
+    const ttl = kind === 'err' ? 6500 : 4000;
+    setTimeout(() => { if (toast.isConnected) toast.remove(); }, ttl);
+  }
+
+  function paintRangeFill(input) {
+    if (!input) return;
+    const min = Number(input.min);
+    const max = Number(input.max);
+    const val = Number(input.value);
+    const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 0;
+    input.style.setProperty('--pct', pct.toFixed(2) + '%');
+  }
+
+  function closeAllTooltips() {
+    document.querySelectorAll('.tip-wrap.open').forEach(w => {
+      w.classList.remove('open');
+      const b = w.querySelector('.tip-btn');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    });
+  }
 
   let appState = {
     settings: { gamePath: null, dmmModsPath: null },
@@ -1277,6 +1624,12 @@
       if (Math.abs(sc[0] - s0[0]) > 1e-4 || Math.abs(sc[1] - s0[1]) > 1e-4 || Math.abs(sc[2] - s0[2]) > 1e-4) modCount++;
     }
     document.getElementById('statModBones').textContent = String(modCount);
+    const modGroups = skeleton
+      ? GROUP_DEFS.filter(d => (groupBoneIndices[d.id] || []).length > 0 && isGroupModified(d)).length
+      : 0;
+    lastModifiedGroupCount = modGroups;
+    const modBtn = document.getElementById('btnFilterModified');
+    if (modBtn) modBtn.textContent = `Modified (${modGroups})`;
   }
 
   function drawItem(key, subIndex, opts, shadeId) {
@@ -1377,7 +1730,7 @@
     drawItem('body', 1, { diffuse: 'nude_hand',  normal: 'nude_hand_n',  color: skinFallback, rough: 0.72, normalStrength: normStr }, shadeId);
     drawItem('body', 2, { diffuse: 'nude_body',  normal: 'nude_body_n',  color: skinFallback, rough: 0.68, normalStrength: normStr }, shadeId);
 
-    const headKey = state.head === 'kliff' ? 'head_kliff' : (state.head === 'muskan' ? 'head_muskan' : 'head_myurdin');
+    const headKey = state.head === 'kliff' ? 'head_kliff' : 'head_myurdin';
     drawItem(headKey, null, { diffuse: headKey, normal: headKey + '_n', color: skinFallback, rough: 0.72, normalStrength: normStr }, shadeId);
     drawItem('tooth', null, { diffuse: 'tooth', normal: null, color: [0.85, 0.80, 0.74], rough: 0.25 }, shadeId);
     drawItem('eye_left', null, { diffuse: 'eye', normal: null, color: [0.88, 0.88, 0.88], rough: 0.08, isEye: true, eyeCenterU: 0.48926 }, shadeId);
@@ -1456,33 +1809,35 @@
     ];
 
     for (const d of defs) {
-      const card = document.createElement('div');
-      card.className = 'card';
-      card.innerHTML = `
+      const row = document.createElement('div');
+      row.className = 'muscle-row global-row';
+      row.innerHTML = `
         <div class="row-head">
           <div>
             <div class="row-label">${d.label}</div>
-            <div class="row-sub">${d.note}</div>
+            <div class="row-sub mono">${d.note}</div>
           </div>
-          <button class="btn-xs" data-reset="${d.key}">Reset</button>
+          <button type="button" class="btn-xs" data-reset="${d.key}">Reset</button>
         </div>
         <div class="slider-row">
-          <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${state[d.key]}" data-range="${d.key}">
-          <input type="number" min="${d.min}" max="${d.max}" step="0.001" value="${state[d.key]}" data-num="${d.key}">
+          <input type="range" min="${d.min}" max="${d.max}" step="${d.step}" value="${state[d.key]}" data-range="${d.key}" aria-label="${d.label}">
+          <input type="number" min="${d.min}" max="${d.max}" step="0.001" value="${d.key === 'characterScale' ? state[d.key].toFixed(5) : state[d.key].toFixed(3)}" data-num="${d.key}" aria-label="${d.label} numeric value">
         </div>`;
-      const rng = card.querySelector('input[type="range"]');
-      const num = card.querySelector('input[type="number"]');
+      const rng = row.querySelector('input[type="range"]');
+      const num = row.querySelector('input[type="number"]');
+      paintRangeFill(rng);
       const update = val => {
         const v = Math.min(d.max, Math.max(d.min, Number(val) || d.def));
         state[d.key] = v;
         rng.value = v;
+        paintRangeFill(rng);
         num.value = d.key === 'characterScale' ? v.toFixed(5) : v.toFixed(3);
         skinDirty = true;
       };
       rng.addEventListener('input', () => update(rng.value));
       num.addEventListener('change', () => update(num.value));
-      card.querySelector('[data-reset]').addEventListener('click', () => update(d.def));
-      host.appendChild(card);
+      row.querySelector('[data-reset]').addEventListener('click', () => update(d.def));
+      host.appendChild(row);
     }
   }
 
@@ -1558,20 +1913,58 @@
     return false;
   }
 
+  function updateGroupFilterVisibility() {
+    const q = groupFilterText.trim().toLowerCase();
+    const host = document.getElementById('groupControls');
+    if (!host) return;
+    let visible = 0;
+    let modCount = 0;
+    for (const row of host.querySelectorAll('.muscle-row')) {
+      const isMod = row.classList.contains('modified');
+      if (isMod) modCount++;
+      const hay = row.dataset.search || '';
+      const matchText = !q || hay.includes(q);
+      const matchMod = !groupFilterModifiedOnly || isMod;
+      const show = matchText && matchMod;
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    }
+    lastModifiedGroupCount = modCount;
+    const modBtn = document.getElementById('btnFilterModified');
+    if (modBtn) modBtn.textContent = `Modified (${modCount})`;
+
+    let empty = host.querySelector('.muscle-empty');
+    if (visible === 0) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.className = 'muscle-empty';
+        host.appendChild(empty);
+      }
+      empty.textContent = groupFilterModifiedOnly
+        ? 'No modified muscle groups match the current filter.'
+        : 'No muscle groups match "' + groupFilterText.trim() + '".';
+    } else if (empty) {
+      empty.remove();
+    }
+  }
+
   function buildGroupControls() {
     const host = document.getElementById('groupControls');
     host.innerHTML = '';
+    let renderedCount = 0;
 
     for (const def of GROUP_DEFS) {
       const idxs = groupBoneIndices[def.id] || [];
       if (idxs.length === 0) continue;
+      renderedCount++;
       const rep = getGroupRepScale(def);
       const primaryAxes = def.primary === 'xyz' ? [0, 1, 2] : (def.primary === 'yz' ? [1, 2] : [def.repAxis]);
       const pVal = rep[def.repAxis];
 
-      const card = document.createElement('div');
-      card.className = 'card' + (isGroupModified(def) ? ' modified' : '');
-      card.dataset.gid = def.id;
+      const row = document.createElement('div');
+      row.className = 'muscle-row' + (isGroupModified(def) ? ' modified' : '');
+      row.dataset.gid = def.id;
+      row.dataset.search = (def.label + ' ' + def.note).toLowerCase();
       const expandLabel = def.editableAxes.length === 3 ? 'XYZ' : 'Axes';
 
       const axisRowsHtml = def.editableAxes.map(a => {
@@ -1580,73 +1973,90 @@
         return `
           <div class="slider-row axis">
             <span class="axis-tag ${cls}">${lbl}</span>
-            <input type="range" min="0.4" max="3.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-range="${a}">
-            <input type="number" min="0.1" max="4.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-num="${a}">
+            <input type="range" min="0.4" max="3.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-range="${a}" aria-label="${def.label} ${lbl}">
+            <input type="number" min="0.1" max="4.0" step="0.01" value="${rep[a].toFixed(3)}" data-axis-num="${a}" aria-label="${def.label} ${lbl} numeric value">
           </div>`;
       }).join('');
 
-      card.innerHTML = `
+      row.innerHTML = `
         <div class="row-head">
-          <div>
-            <div class="row-label">${def.label} <span class="badge">${idxs.length}</span></div>
+          <div style="min-width:0;">
+            <div class="row-label"><span class="mod-dot" aria-hidden="true"></span>${def.label} <span class="badge">${idxs.length}</span></div>
             <div class="row-sub">${def.note}</div>
           </div>
           <div class="row-actions">
-            <button class="btn-xs" data-expand="1">${expandLabel}</button>
-            <button class="btn-xs" data-reset="1">Reset</button>
+            <button type="button" class="btn-xs" data-expand="1" aria-expanded="false">${expandLabel}</button>
+            <button type="button" class="btn-xs" data-reset="1">Reset</button>
           </div>
         </div>
         <div class="slider-row">
-          <input type="range" min="${def.min}" max="${def.max}" step="0.01" value="${pVal.toFixed(3)}" data-role="main-range">
-          <input type="number" min="0.1" max="4.0" step="0.01" value="${pVal.toFixed(3)}" data-role="main-num">
+          <input type="range" min="${def.min}" max="${def.max}" step="0.01" value="${pVal.toFixed(3)}" data-role="main-range" aria-label="${def.label}">
+          <input type="number" min="0.1" max="4.0" step="0.01" value="${pVal.toFixed(3)}" data-role="main-num" aria-label="${def.label} numeric value">
         </div>
         <div class="axis-panel">${axisRowsHtml}</div>`;
 
-      const syncCardUI = () => {
-        const r = getGroupRepScale(def);
-        card.querySelector('[data-role="main-range"]').value = r[def.repAxis].toFixed(3);
-        card.querySelector('[data-role="main-num"]').value = r[def.repAxis].toFixed(3);
-        for (const a of def.editableAxes) {
-          card.querySelector(`[data-axis-range="${a}"]`).value = r[a].toFixed(3);
-          card.querySelector(`[data-axis-num="${a}"]`).value = r[a].toFixed(3);
-        }
-        card.classList.toggle('modified', isGroupModified(def));
-      };
-
-      const mainRange = card.querySelector('[data-role="main-range"]');
-      const mainNum = card.querySelector('[data-role="main-num"]');
-      mainRange.addEventListener('input', () => { setGroupAxisScale(def, primaryAxes, mainRange.value); syncCardUI(); });
-      mainNum.addEventListener('change', () => { setGroupAxisScale(def, primaryAxes, mainNum.value); syncCardUI(); });
-
+      const mainRange = row.querySelector('[data-role="main-range"]');
+      const mainNum = row.querySelector('[data-role="main-num"]');
+      paintRangeFill(mainRange);
       for (const a of def.editableAxes) {
-        const ar = card.querySelector(`[data-axis-range="${a}"]`);
-        const an = card.querySelector(`[data-axis-num="${a}"]`);
-        ar.addEventListener('input', () => { setGroupAxisScale(def, [a], ar.value); syncCardUI(); });
-        an.addEventListener('change', () => { setGroupAxisScale(def, [a], an.value); syncCardUI(); });
+        paintRangeFill(row.querySelector(`[data-axis-range="${a}"]`));
       }
 
-      const panel = card.querySelector('.axis-panel');
-      card.querySelector('[data-expand]').addEventListener('click', () => panel.classList.toggle('open'));
-      card.querySelector('[data-reset]').addEventListener('click', () => {
+      const syncRowUI = () => {
+        const r = getGroupRepScale(def);
+        mainRange.value = r[def.repAxis].toFixed(3);
+        paintRangeFill(mainRange);
+        mainNum.value = r[def.repAxis].toFixed(3);
+        for (const a of def.editableAxes) {
+          const ar = row.querySelector(`[data-axis-range="${a}"]`);
+          ar.value = r[a].toFixed(3);
+          paintRangeFill(ar);
+          row.querySelector(`[data-axis-num="${a}"]`).value = r[a].toFixed(3);
+        }
+        row.classList.toggle('modified', isGroupModified(def));
+        updateGroupFilterVisibility();
+      };
+
+      mainRange.addEventListener('input', () => { setGroupAxisScale(def, primaryAxes, mainRange.value); syncRowUI(); });
+      mainNum.addEventListener('change', () => { setGroupAxisScale(def, primaryAxes, mainNum.value); syncRowUI(); });
+
+      for (const a of def.editableAxes) {
+        const ar = row.querySelector(`[data-axis-range="${a}"]`);
+        const an = row.querySelector(`[data-axis-num="${a}"]`);
+        ar.addEventListener('input', () => { setGroupAxisScale(def, [a], ar.value); syncRowUI(); });
+        an.addEventListener('change', () => { setGroupAxisScale(def, [a], an.value); syncRowUI(); });
+      }
+
+      const panel = row.querySelector('.axis-panel');
+      const expBtn = row.querySelector('[data-expand]');
+      expBtn.addEventListener('click', () => {
+        const isOpen = panel.classList.toggle('open');
+        expBtn.setAttribute('aria-expanded', String(isOpen));
+      });
+      row.querySelector('[data-reset]').addEventListener('click', () => {
         state.groupMults[def.id] = [1, 1, 1];
         applyGroupMultsToBones(def);
         skinDirty = true;
-        syncCardUI();
+        syncRowUI();
       });
 
-      card.addEventListener('mouseenter', () => {
+      row.addEventListener('mouseenter', () => {
         state.highlightGroupId = def.id;
         updateHighlights();
       });
-      card.addEventListener('mouseleave', () => {
+      row.addEventListener('mouseleave', () => {
         if (state.highlightGroupId === def.id) {
           state.highlightGroupId = null;
           updateHighlights();
         }
       });
 
-      host.appendChild(card);
+      host.appendChild(row);
     }
+
+    const badge = document.getElementById('groupCountBadge');
+    if (badge) badge.textContent = String(renderedCount);
+    updateGroupFilterVisibility();
   }
 
   function serializeOverrides() {
@@ -1664,69 +2074,87 @@
   }
 
   async function refreshPresets() {
+    pendingDeletePresetId = null;
     const presets = await invoke('list_presets_cmd');
+    renderPresetList(presets || []);
+  }
+
+  function renderPresetList(presets) {
     const host = document.getElementById('presetList');
     host.innerHTML = '';
     if (!presets || presets.length === 0) {
-      host.innerHTML = '<div class="row-sub" style="padding:4px 0;">No saved presets yet. Use Import... to load v1.json!</div>';
+      const empty = document.createElement('div');
+      empty.className = 'row-sub';
+      empty.style.padding = '10px 2px';
+      empty.textContent = 'No saved presets yet. Save your sculpt above or click Import\u2026 to load v1.json.';
+      host.appendChild(empty);
       return;
     }
+
     for (const p of presets) {
       const el = document.createElement('div');
       el.className = 'preset-item';
-      el.innerHTML = `
-        <div>
-          <div class="row-label" style="font-size:12px;">${p.name}</div>
-          <div class="row-sub">H=${Number(p.characterScale).toFixed(3)} Head=${Number(p.headScale).toFixed(2)} &bull; ${Object.keys(p.boneScales || {}).length} muscle tweaks</div>
-        </div>
-        <div style="display:flex; gap:4px;">
-          <button class="btn-xs" data-load="1">Load</button>
-          <button class="btn-xs btn-danger" data-del="1">Del</button>
-        </div>`;
-      el.querySelector('[data-load]').addEventListener('click', () => {
-        state.characterScale = Number(p.characterScale) || DEFAULT_CHAR_SCALE;
-        state.headScale = Number(p.headScale) || DEFAULT_HEAD_SCALE;
-        state.boneScales = skeleton.bones.map(b => b.brawlerScale.slice());
-        resetAllGroupMults();
-        for (const [bn, arr] of Object.entries(p.boneScales || {})) {
-          const bi = boneNameToIdx.get(bn);
-          if (bi !== undefined && Array.isArray(arr) && arr.length === 3) {
-            state.boneScales[bi] = [Number(arr[0]), Number(arr[1]), Number(arr[2])];
+
+      const meta = document.createElement('div');
+      meta.className = 'preset-meta';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'preset-name';
+      nameEl.textContent = p.name;
+      nameEl.title = p.name;
+      const subEl = document.createElement('div');
+      subEl.className = 'row-sub mono';
+      const tweaks = Object.keys(p.boneScales || {}).length;
+      subEl.textContent = `H=${Number(p.characterScale).toFixed(3)} · Head=${Number(p.headScale).toFixed(2)} · ${tweaks} tweaks`;
+      meta.append(nameEl, subEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'preset-actions';
+
+      if (pendingDeletePresetId === p.id) {
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'btn-xs btn-danger-solid';
+        confirmBtn.textContent = 'Confirm';
+        confirmBtn.addEventListener('click', async () => {
+          try {
+            await invoke('delete_preset_cmd', { id: p.id });
+            pendingDeletePresetId = null;
+            showToast(`Deleted preset "${p.name}".`, 'ok');
+            refreshPresets();
+          } catch (err) {
+            showToast('Failed to delete preset: ' + err, 'err');
           }
-        }
-        // Enforce L -> R mirror multiplier symmetry on loaded preset
-        for (let i = 0; i < skeleton.bones.length; i++) {
-          const lb = skeleton.bones[i];
-          const rName = getMirrorBoneName(lb.name);
-          if (!rName) continue;
-          const ri = boneNameToIdx.get(rName);
-          if (ri === undefined) continue;
-          const rb = skeleton.bones[ri];
-          for (let ax = 0; ax < 3; ax++) {
-            const mult = state.boneScales[i][ax] / (lb.brawlerScale[ax] || 1.0);
-            state.boneScales[ri][ax] = Math.min(4.0, Math.max(0.1, +(rb.brawlerScale[ax] * mult).toFixed(6)));
-          }
-        }
-        // Derive groupMults cleanly from representative bone vs vanilla brawlerScale
-        for (const def of GROUP_DEFS) {
-          const repIdx = groupRepIdx[def.id];
-          if (repIdx === undefined) continue;
-          const b0 = skeleton.bones[repIdx].brawlerScale;
-          const sc = state.boneScales[repIdx];
-          state.groupMults[def.id] = [
-            sc[0] / (b0[0] || 1.0),
-            sc[1] / (b0[1] || 1.0),
-            sc[2] / (b0[2] || 1.0)
-          ];
-        }
-        buildGlobalControls();
-        buildGroupControls();
-        skinDirty = true;
-      });
-      el.querySelector('[data-del]').addEventListener('click', async () => {
-        await invoke('delete_preset_cmd', { id: p.id });
-        refreshPresets();
-      });
+        });
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-xs';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', () => {
+          pendingDeletePresetId = null;
+          renderPresetList(presets);
+        });
+        actions.append(confirmBtn, cancelBtn);
+      } else {
+        const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
+        loadBtn.className = 'btn-xs';
+        loadBtn.textContent = 'Load';
+        loadBtn.addEventListener('click', () => {
+          applyLoadedPreset(p);
+          showToast(`Loaded preset "${p.name}".`, 'ok');
+        });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-xs btn-danger';
+        delBtn.textContent = 'Del';
+        delBtn.addEventListener('click', () => {
+          pendingDeletePresetId = p.id;
+          renderPresetList(presets);
+        });
+        actions.append(loadBtn, delBtn);
+      }
+
+      el.append(meta, actions);
       host.appendChild(el);
     }
   }
@@ -1734,16 +2162,64 @@
   // ---- Wire Controls ----
   document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+      pendingDeletePresetId = null;
+      closeAllTooltips();
+      document.querySelectorAll('.tab').forEach(t => {
+        const active = t === tab;
+        t.classList.toggle('active', active);
+        t.setAttribute('aria-selected', String(active));
+      });
       document.querySelectorAll('.tab-body').forEach(tb => tb.classList.toggle('active', tb.id === `tab-${tab.dataset.tab}`));
     });
+  });
+
+  // Accessible ? info tips toggle + outside click + Escape
+  document.querySelectorAll('.tip-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const wrap = btn.closest('.tip-wrap');
+      const willOpen = !wrap.classList.contains('open');
+      closeAllTooltips();
+      if (willOpen) {
+        wrap.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    });
+  });
+  document.addEventListener('click', () => closeAllTooltips());
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeAllTooltips();
+      if (pendingDeletePresetId !== null) {
+        pendingDeletePresetId = null;
+        refreshPresets();
+      }
+    }
+  });
+
+  document.getElementById('groupFilterInput').addEventListener('input', e => {
+    groupFilterText = e.target.value || '';
+    updateGroupFilterVisibility();
+  });
+  document.getElementById('btnFilterModified').addEventListener('click', e => {
+    groupFilterModifiedOnly = !groupFilterModifiedOnly;
+    e.currentTarget.setAttribute('aria-pressed', String(groupFilterModifiedOnly));
+    updateGroupFilterVisibility();
   });
 
   function setActiveHead(headKey) {
     if (!HEAD_INFO[headKey]) return;
     state.head = headKey;
-    document.querySelectorAll('#headSwitcher .btn').forEach(b => b.classList.toggle('active', b.dataset.head === headKey));
-    document.querySelectorAll('#exportHeadSeg .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.head === headKey));
+    document.querySelectorAll('#headSwitcher .btn').forEach(b => {
+      const active = b.dataset.head === headKey;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    document.querySelectorAll('#exportHeadSeg .seg-btn').forEach(b => {
+      const active = b.dataset.head === headKey;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
     const meta = document.getElementById('exportHeadMeta');
     if (meta) meta.textContent = HEAD_INFO[headKey].id;
     skinDirty = true;
@@ -1759,7 +2235,11 @@
   document.querySelectorAll('#compareSwitcher .btn').forEach(btn => {
     btn.addEventListener('click', () => {
       state.previewMode = btn.dataset.mode;
-      document.querySelectorAll('#compareSwitcher .btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('#compareSwitcher .btn').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
       skinDirty = true;
     });
   });
@@ -1767,18 +2247,24 @@
   document.querySelectorAll('#shadingSwitcher [data-shade]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.shading = btn.dataset.shade;
-      document.querySelectorAll('#shadingSwitcher [data-shade]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('#shadingSwitcher [data-shade]').forEach(b => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
     });
   });
 
   document.getElementById('toggleUW').addEventListener('click', e => {
     state.showUnderwear = !state.showUnderwear;
     e.currentTarget.classList.toggle('active', state.showUnderwear);
+    e.currentTarget.setAttribute('aria-pressed', String(state.showUnderwear));
   });
 
   document.getElementById('toggleHL').addEventListener('click', e => {
     state.enableHighlight = !state.enableHighlight;
     e.currentTarget.classList.toggle('active', state.enableHighlight);
+    e.currentTarget.setAttribute('aria-pressed', String(state.enableHighlight));
   });
 
   document.querySelectorAll('#camPresets .btn').forEach(btn => {
@@ -1852,7 +2338,7 @@
 
   document.getElementById('btnSavePreset').addEventListener('click', async () => {
     const name = document.getElementById('presetNameInput').value.trim();
-    if (!name) return alert('Enter a preset name first.');
+    if (!name) return showToast('Enter a preset name first.', 'err');
     try {
       await invoke('save_preset_cmd', {
         name,
@@ -1861,9 +2347,10 @@
         boneScales: serializeOverrides()
       });
       document.getElementById('presetNameInput').value = '';
+      showToast(`Saved preset "${name}".`, 'ok');
       refreshPresets();
     } catch (err) {
-      alert('Failed to save preset: ' + err);
+      showToast('Failed to save preset: ' + err, 'err');
     }
   });
 
@@ -1878,9 +2365,10 @@
       if (!picked) return;
       const preset = await invoke('import_preset_file_cmd', { path: picked, saveToLibrary: true });
       applyLoadedPreset(preset);
+      showToast(`Imported preset "${preset.name}".`, 'ok');
       refreshPresets();
     } catch (err) {
-      alert('Failed to import preset: ' + err);
+      showToast('Failed to import preset: ' + err, 'err');
     }
   });
 
@@ -1903,8 +2391,9 @@
           boneScales: serializeOverrides()
         }
       });
+      showToast('Preset exported.', 'ok');
     } catch (err) {
-      alert('Failed to export preset: ' + err);
+      showToast('Failed to export preset: ' + err, 'err');
     }
   });
 
@@ -1919,28 +2408,45 @@
       el.classList.toggle('empty', !val);
     };
 
-    setBox('setupGamePath', gp, 'Not detected — click Browse to select Crimson Desert folder');
+    setBox('setupGamePath', gp, 'Not detected — click Browse… to select Crimson Desert folder');
     setBox('setupDmmPath', dp, 'Not configured (you can still export standalone .zip files)');
     setBox('setGamePath', gp, 'Not set');
     setBox('setDmmPath', dp, 'Not configured');
     setBox('setAppDataPath', appState.appDataDir || '', 'Unavailable');
 
+    const badge = document.getElementById('setCacheBadge');
+    if (badge) {
+      if (appState.cacheReady && appState.cacheMeta) {
+        badge.className = 'status-pill ok';
+        badge.textContent = `Cache v${appState.cacheMeta.cacheVersion} Ready`;
+      } else {
+        badge.className = 'status-pill warn';
+        badge.textContent = 'Needs Setup';
+      }
+    }
+
     const cacheInfo = document.getElementById('setCacheInfo');
     if (cacheInfo) {
       cacheInfo.textContent = appState.cacheMeta
-        ? `Cache v${appState.cacheMeta.cacheVersion} extracted ${appState.cacheMeta.extractedAt}`
+        ? `Cache v${appState.cacheMeta.cacheVersion} · extracted ${appState.cacheMeta.extractedAt}`
         : 'Cache not extracted yet.';
     }
 
     const dmmNote = document.getElementById('dmmTargetNote');
     const optWriteDmm = document.getElementById('optWriteDmm');
     if (dmmNote) {
+      dmmNote.innerHTML = '';
       if (dp) {
         dmmNote.textContent = 'Target: ' + dp;
       } else {
-        dmmNote.innerHTML = 'Not configured — <a href="#" id="linkPickDmm" style="color:#fbbf24;">Pick folder...</a>';
-        const lnk = document.getElementById('linkPickDmm');
-        if (lnk) lnk.addEventListener('click', async e => { e.preventDefault(); await pickDmmFolder(); });
+        dmmNote.append('Not configured — ');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'link-btn';
+        btn.id = 'linkPickDmm';
+        btn.textContent = 'Pick folder\u2026';
+        btn.addEventListener('click', async () => { await pickDmmFolder(); });
+        dmmNote.appendChild(btn);
       }
     }
     if (optWriteDmm && !dp) optWriteDmm.checked = false;
@@ -1961,9 +2467,10 @@
       });
       appState.settings = cfg;
       syncPathDisplays();
+      showToast('Game path updated.', 'ok');
       return picked;
     } catch (err) {
-      alert(String(err));
+      showToast(String(err), 'err');
       return null;
     }
   }
@@ -1984,9 +2491,10 @@
       appState.settings = cfg;
       document.getElementById('optWriteDmm').checked = true;
       syncPathDisplays();
+      showToast('DMM mods folder saved.', 'ok');
       return picked;
     } catch (err) {
-      alert(String(err));
+      showToast(String(err), 'err');
       return null;
     }
   }
@@ -2000,8 +2508,9 @@
       });
       appState.settings = cfg;
       syncPathDisplays();
+      showToast('Detected Crimson Desert install.', 'ok');
     } else {
-      alert('Could not auto-detect Crimson Desert in Steam libraries. Please click Browse... to select your install folder.');
+      showToast('Could not auto-detect Crimson Desert in Steam libraries. Click Browse\u2026 to choose your folder.', 'err');
     }
   }
 
@@ -2036,7 +2545,7 @@
   async function runExtraction(isSetup) {
     const gp = appState.settings.gamePath;
     if (!gp) {
-      alert('Please select your Crimson Desert install folder first.');
+      showToast('Please select your Crimson Desert install folder first.', 'err');
       return;
     }
     const btn = document.getElementById(isSetup ? 'btnSetupExtract' : 'btnReextract');
@@ -2058,6 +2567,8 @@
       syncPathDisplays();
       if (isSetup) {
         document.getElementById('setupModal').classList.remove('open');
+      } else {
+        showToast('Game assets re-extracted.', 'ok');
       }
       await loadCached3DAssets();
     } catch (err) {
@@ -2066,7 +2577,7 @@
         errEl.className = 'gen-status err';
         errEl.textContent = 'Extraction failed: ' + msg;
       } else {
-        alert('Re-extraction failed: ' + msg);
+        showToast('Re-extraction failed: ' + msg, 'err');
       }
     } finally {
       btn.disabled = false;
@@ -2076,9 +2587,19 @@
   document.getElementById('btnSetupExtract').addEventListener('click', () => runExtraction(true));
   document.getElementById('btnReextract').addEventListener('click', () => runExtraction(false));
 
+  document.getElementById('btnOpenLastDmm').addEventListener('click', () => {
+    if (lastGeneratedDmmFolder) invoke('open_folder_cmd', { path: lastGeneratedDmmFolder });
+  });
+  document.getElementById('btnOpenLastZipDir').addEventListener('click', () => {
+    if (lastGeneratedZipDir) invoke('open_folder_cmd', { path: lastGeneratedZipDir });
+  });
+
   document.getElementById('btnGenerateMod').addEventListener('click', async () => {
     const btn = document.getElementById('btnGenerateMod');
     const st = document.getElementById('genStatus');
+    const actionsEl = document.getElementById('genActions');
+    const openDmmBtn = document.getElementById('btnOpenLastDmm');
+    const openZipBtn = document.getElementById('btnOpenLastZipDir');
     const installToDmm = document.getElementById('optWriteDmm').checked;
     const exportZip = document.getElementById('optZip').checked;
     const saveAs = document.getElementById('optSaveAs').checked;
@@ -2100,9 +2621,14 @@
     }
 
     btn.disabled = true;
-    btn.textContent = 'Generating...';
+    btn.textContent = 'Generating…';
     st.className = 'gen-status';
     st.textContent = '';
+    actionsEl.classList.remove('open');
+    openDmmBtn.style.display = 'none';
+    openZipBtn.style.display = 'none';
+    lastGeneratedDmmFolder = null;
+    lastGeneratedZipDir = null;
 
     try {
       const g = await invoke('generate_mod_cmd', {
@@ -2120,21 +2646,33 @@
         }
       });
       const lines = [
-        `SUCCESS! ${g.modName}`,
-        `Slot: ${g.nudePrefab} | ${g.fileCount} files | ${g.modifiedBones} muscle tweak(s)`,
-        `Height: ${g.characterScale} | HeadScale: ${g.headScale}`
+        `Generated ${g.modName}`,
+        `Slot: ${g.nudePrefab} · ${g.fileCount} files · ${g.modifiedBones} tweak(s)`,
+        `Height: ${g.characterScale} · HeadScale: ${g.headScale}`
       ];
-      if (g.dmmFolder) lines.push(`DMM: ${g.dmmFolder}`);
-      if (g.zipPath) lines.push(`ZIP: ${g.zipPath}`);
-      lines.push(`\nIn DMM, refresh and enable ONLY ONE Kliff appearance mod at a time.`);
+      if (g.dmmFolder) {
+        lines.push(`DMM: ${g.dmmFolder}`);
+        lastGeneratedDmmFolder = g.dmmFolder;
+        openDmmBtn.style.display = '';
+      }
+      if (g.zipPath) {
+        lines.push(`ZIP: ${g.zipPath}`);
+        const idx = Math.max(g.zipPath.lastIndexOf('\\'), g.zipPath.lastIndexOf('/'));
+        lastGeneratedZipDir = idx > 0 ? g.zipPath.slice(0, idx) : appState.exportsDir;
+        openZipBtn.style.display = '';
+      }
       st.className = 'gen-status ok';
       st.textContent = lines.join('\n');
+      if (lastGeneratedDmmFolder || lastGeneratedZipDir) {
+        actionsEl.classList.add('open');
+      }
+      showToast(`Mod generated: ${g.modName}`, 'ok');
     } catch (err) {
       st.className = 'gen-status err';
       st.textContent = `Error: ${err}`;
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Generate Single Mod';
+      btn.textContent = 'Generate Mod';
     }
   });
 
