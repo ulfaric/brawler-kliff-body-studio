@@ -25,7 +25,7 @@ const REGEX_PREV_PUNCT = new Set([
 ]);
 const EXPR_BEFORE_BRACE_PUNCT = new Set([
   '(', '[', ',', ':', '=', '==', '===', '!=', '!==', '?', '&&', '||', '??',
-  '!', '~', '+', '-', '*', '/', '%', '**', '=>', '...',
+  '!', '~', '+', '-', '*', '/', '%', '**', '...',
 ]);
 
 function isIdentStart(ch) {
@@ -40,12 +40,18 @@ function unescapeSimpleString(raw) {
 }
 
 function decodeHtmlEntities(raw) {
-  return raw
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&amp;/gi, '&');
+  const named = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+  return raw.replace(/&(quot|apos|lt|gt|amp|#(\d+)|#x([0-9a-fA-F]+));/gi, (full, name, dec, hex) => {
+    if (dec !== undefined) {
+      const cp = parseInt(dec, 10);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+    }
+    if (hex !== undefined) {
+      const cp = parseInt(hex, 16);
+      return cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+    }
+    return named[name.toLowerCase()] ?? full;
+  });
 }
 
 function isDotPunct(tok) {
@@ -81,7 +87,12 @@ function tokenizeJs(src) {
     const prev = tokens[tokens.length - 1];
     if (prev.type === 'ident') {
       if (isDotPunct(tokens[tokens.length - 2])) return 'block';
-      if (prev.value === 'return' || prev.value === 'throw' || prev.value === 'yield' || prev.value === 'await' || prev.value === 'case' || prev.value === 'in' || prev.value === 'of') {
+      if (
+        prev.value === 'return' || prev.value === 'throw' || prev.value === 'yield' ||
+        prev.value === 'await' || prev.value === 'case' || prev.value === 'in' ||
+        prev.value === 'of' || prev.value === 'void' || prev.value === 'typeof' ||
+        prev.value === 'delete'
+      ) {
         return 'expr';
       }
       return 'block';
@@ -379,10 +390,31 @@ function analyzeJsTokens(tokens) {
       // Skip function declarations: function alert() {}
       if (prev && prev.type === 'ident' && prev.value === 'function') continue;
       // Skip shorthand object methods: { confirm() {} } or { a: 1, confirm() {} }
+      // only when every token between ( and ) is a valid non-literal parameter pattern.
       if (prev && prev.type === 'punct' && (prev.value === '{' || prev.value === ',')) {
         const closeParen = findMatchingParen(tokens, callIdx);
-        if (closeParen !== -1 && tokens[closeParen + 1] && tokens[closeParen + 1].type === 'punct' && tokens[closeParen + 1].value === '{') {
-          continue;
+        if (
+          closeParen !== -1 &&
+          tokens[closeParen + 1] &&
+          tokens[closeParen + 1].type === 'punct' &&
+          tokens[closeParen + 1].value === '{'
+        ) {
+          let isParamList = true;
+          for (let pk = callIdx + 1; pk < closeParen; pk++) {
+            const pt = tokens[pk];
+            if (pt.type === 'ident') continue;
+            if (
+              pt.type === 'punct' &&
+              (pt.value === ',' || pt.value === '...' || pt.value === '=' ||
+               pt.value === '{' || pt.value === '}' || pt.value === '[' ||
+               pt.value === ']' || pt.value === ':')
+            ) {
+              continue;
+            }
+            isParamList = false;
+            break;
+          }
+          if (isParamList) continue;
         }
       }
 
@@ -444,6 +476,10 @@ function scanHtml(html) {
       // Attribute name
       const attrStart = j;
       while (j < n && !/[\s=/>"'`]/.test(html[j])) j++;
+      if (j === attrStart && html[j] !== '=') {
+        j++;
+        continue;
+      }
       const attrName = html.slice(attrStart, j).toLowerCase();
       while (j < n && /\s/.test(html[j])) j++;
       let attrVal = '';
@@ -553,6 +589,53 @@ function stripRustComments(src) {
       i += 2;
       continue;
     }
+    // Raw string literal: r"...", r#"..."#, br"...", br#"..."#
+    if (
+      (ch === 'r' && (next === '"' || next === '#')) ||
+      (ch === 'b' && next === 'r' && (src[i + 2] === '"' || src[i + 2] === '#'))
+    ) {
+      let j = ch === 'b' ? i + 2 : i + 1;
+      let hashes = 0;
+      while (src[j] === '#') {
+        hashes++;
+        j++;
+      }
+      if (src[j] === '"') {
+        const close = '"' + '#'.repeat(hashes);
+        const end = src.indexOf(close, j + 1);
+        const stop = end === -1 ? n : end + close.length;
+        out += src.slice(i, stop);
+        i = stop;
+        continue;
+      }
+    }
+    // Char / byte-char literal: 'a', '\n', '"', b'"' (skip lifetimes like 'a: &str)
+    if (ch === "'" || (ch === 'b' && next === "'")) {
+      const q = ch === 'b' ? i + 1 : i;
+      if (src[q + 1] === '\\') {
+        let j = q + 2;
+        if (src[j] === 'u' && src[j + 1] === '{') {
+          const closeBrace = src.indexOf('}', j + 2);
+          if (closeBrace !== -1 && src[closeBrace + 1] === "'") {
+            out += src.slice(i, closeBrace + 2);
+            i = closeBrace + 2;
+            continue;
+          }
+        } else if (src[j] === 'x' && j + 3 < n && src[j + 3] === "'") {
+          out += src.slice(i, j + 4);
+          i = j + 4;
+          continue;
+        } else if (j + 1 < n && src[j + 1] === "'") {
+          out += src.slice(i, j + 2);
+          i = j + 2;
+          continue;
+        }
+      } else if (q + 2 < n && src[q + 2] === "'") {
+        out += src.slice(i, q + 3);
+        i = q + 3;
+        continue;
+      }
+    }
     if (ch === '"') {
       out += ch;
       i++;
@@ -617,6 +700,12 @@ function runSelfTest() {
     ['<script>const r = /foo/; alert?.("x");</script>', 'dialog'],
     ['<button onclick="alert(1)">x</button>', 'dialog'],
     ['<button onclick=alert(1)>x</button>', 'dialog'],
+    ['<button /onclick="alert(1)">x</button>', 'dialog'],
+    ['<button onclick="alert&#40;1&#41;">x</button>', 'dialog'],
+    ['<button onclick="alert&#x28;1&#x29;">x</button>', 'dialog'],
+    ['<script>const f = () => { return 1; }\n/"/.test(s); alert("boom")</script>', 'dialog'],
+    ['<script>const x = void { a: 1 } / 2; alert("boom"); const z = 1 / 2;</script>', 'dialog'],
+    ['<script>if (a) { alert("x")\n{ const y = 1; } }</script>', 'dialog'],
     ['<!-- <script> --><button onclick="alert(1)">x</button><script></script>', 'dialog'],
     ["<script>TAURI.core.invoke('fake_cmd')</script>", 'invoke'],
     ["<script>window.__TAURI__.core.invoke('fake_cmd2')</script>", 'invoke'],
@@ -648,6 +737,8 @@ function runSelfTest() {
     '<script>const re = /^Bip01 [LR] Chest$/i; foo.prompt();</script>',
     '<button onclick="/* alert(1) */">x</button>',
     '<p>Example: onclick="alert(1)"</p>',
+    '<button onclick="alert&amp;#40;1&amp;#41;">x</button>',
+    '<div "bar"></div><script></script>',
     '<!-- <script>alert("in-comment")</script> --><script></script>',
   ];
   for (const html of negatives) {
@@ -656,9 +747,9 @@ function runSelfTest() {
     assert(r.invokeCmds.size === 0, `false-positive invoke on: ${html} -> ${[...r.invokeCmds]}`);
   }
 
-  // Rust comment (including nested block comments) + preceded fake + module path extraction
+  // Rust comment (including nested block comments), char/raw-string literals, preceded fake + module path
   const rustCmds = extractRustHandlerCommands(
-    '// generate_handler![fake_cmd]\ntauri::generate_handler![\n  // [note]\n  /* outer /* inner */ ghost_cmd, */\n  mod_a::real_cmd,\n  other_cmd,\n]'
+    'const Q: char = \'"\';\nlet s = r#"\\"#;\n// generate_handler![fake_cmd]\ntauri::generate_handler![\n  // [note]\n  /* outer /* inner */ ghost_cmd, */\n  mod_a::real_cmd,\n  other_cmd,\n]'
   );
   assert(
     rustCmds.size === 2 && rustCmds.has('real_cmd') && rustCmds.has('other_cmd'),
