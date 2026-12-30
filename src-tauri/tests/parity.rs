@@ -429,17 +429,7 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
     }
 }
 
-#[test]
-fn test_extract_all_failure_invalidates_existing_v2_cache() {
-    let Some(game_dir) = detect_game_path() else {
-        eprintln!(
-            "Skipping game-dependent parity test (Crimson Desert not detected on this host)."
-        );
-        return;
-    };
-
-    let tmp = TempDirGuard(temp_dir("r1_01_cache_invalidate"));
-    let cache_dir = tmp.0.join("cache");
+fn seed_valid_v2_cache(cache_dir: &std::path::Path, game_dir: &std::path::Path) {
     let required = [
         "skeleton.json",
         "meshes.bin",
@@ -451,7 +441,7 @@ fn test_extract_all_failure_invalidates_existing_v2_cache() {
         "phm_00_nude_01_0003_base_myurdin.pabc",
         "phm_00_nude_01_0003_base_kliff.pabc",
     ];
-    fs::create_dir_all(&cache_dir).unwrap();
+    fs::create_dir_all(cache_dir).unwrap();
     for rel in required {
         fs::write(cache_dir.join(rel), b"old-v2-content").unwrap();
     }
@@ -465,7 +455,21 @@ fn test_extract_all_failure_invalidates_existing_v2_cache() {
         serde_json::to_string_pretty(&meta).unwrap(),
     )
     .unwrap();
-    assert!(is_cache_ready(&cache_dir));
+    assert!(is_cache_ready(cache_dir));
+}
+
+#[test]
+fn test_extract_all_failure_invalidates_existing_v2_cache() {
+    let Some(game_dir) = detect_game_path() else {
+        eprintln!(
+            "Skipping game-dependent parity test (Crimson Desert not detected on this host)."
+        );
+        return;
+    };
+
+    let tmp = TempDirGuard(temp_dir("r1_01_cache_invalidate"));
+    let cache_dir = tmp.0.join("cache");
+    seed_valid_v2_cache(&cache_dir, &game_dir);
 
     // Mark textures.bin read-only so extract_all fails cleanly on write
     // AFTER overwriting skeleton.json, meshes.bin, meshes_meta.json, and templates,
@@ -513,38 +517,18 @@ fn test_extract_all_preserves_valid_v2_cache_on_pre_write_failure() {
     fs::create_dir_all(game_dir.join("0009")).unwrap();
     fs::write(game_dir.join("0009").join("0.pamt"), b"bad-pamt").unwrap();
     fs::write(game_dir.join("0009").join("0.paz"), b"dummy").unwrap();
+    seed_valid_v2_cache(&cache_dir, &game_dir);
 
-    let required = [
-        "skeleton.json",
-        "meshes.bin",
-        "meshes_meta.json",
-        "textures.bin",
-        "textures_meta.json",
-        "meshparam_example_kliff.xml",
-        "phm_00_nude_01_0003_macduff_mp1.prefab",
-        "phm_00_nude_01_0003_base_myurdin.pabc",
-        "phm_00_nude_01_0003_base_kliff.pabc",
-    ];
-    fs::create_dir_all(&cache_dir).unwrap();
-    for rel in required {
-        fs::write(cache_dir.join(rel), b"old-v2-content").unwrap();
-    }
-    let meta = serde_json::json!({
-        "cacheVersion": brawler_kliff_body_studio_lib::settings::CACHE_VERSION,
-        "gamePath": game_dir.to_string_lossy(),
-        "extractedAt": "2026-12-30T00:00:00.000Z"
-    });
-    fs::write(
-        cache_dir.join("cache_meta.json"),
-        serde_json::to_string_pretty(&meta).unwrap(),
-    )
-    .unwrap();
-    assert!(is_cache_ready(&cache_dir));
-
-    let res = extract_all(&game_dir, &cache_dir, |_, _, _| {});
+    let err = extract_all(&game_dir, &cache_dir, |_, _, _| {})
+        .expect_err("expected extract_all to fail on corrupt 0.pamt");
     assert!(
-        res.is_err(),
-        "expected extract_all to fail on corrupt 0.pamt"
+        err.contains("0.pamt"),
+        "unexpected pre-write failure error: {err}"
+    );
+    assert_eq!(
+        fs::read(cache_dir.join("skeleton.json")).unwrap(),
+        b"old-v2-content",
+        "valid cache files must remain untouched on pre-write failure"
     );
     assert!(
         is_cache_ready(&cache_dir),

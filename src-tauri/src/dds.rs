@@ -156,9 +156,11 @@ pub fn decode_dds(
     let mut use_mip = target_mip.min(mip_count - 1);
     let mut need_downsample = 0u32;
     let owned_src: Vec<u8>;
-    let src_buf: &[u8] = if expected_decomp_size > 0 && dds_buf.len() < expected_decomp_size {
-        let bw0 = (w0 as usize).div_ceil(4).max(1);
-        let bh0 = (h0 as usize).div_ceil(4).max(1);
+    let (src_buf, mut data_off): (&[u8], usize) = if expected_decomp_size > 0
+        && dds_buf.len() < expected_decomp_size
+    {
+        let bw0 = (w0 as usize).div_ceil(4);
+        let bh0 = (h0 as usize).div_ceil(4);
         let mip0_bytes = bw0
             .checked_mul(bh0)
             .and_then(|n| n.checked_mul(block_bytes))
@@ -168,27 +170,22 @@ pub fn decode_dds(
             .ok_or_else(|| format!("DDS buffer size overflow for {name}"))?;
         if cap > expected_decomp_size {
             return Err(format!(
-                "DDS mip0 exceeds expected decompressed size for {name}: {cap} > {expected_decomp_size}"
-            ));
+                    "DDS mip0 exceeds expected decompressed size for {name}: {cap} > {expected_decomp_size}"
+                ));
         }
-        let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
-        let mut combined = Vec::with_capacity(cap);
-        combined.extend_from_slice(&dds_buf[..header_size]);
-        combined.extend_from_slice(&mip0_raw);
-        owned_src = combined;
+        owned_src = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
         need_downsample = use_mip;
         use_mip = 0;
-        &owned_src
+        (&owned_src, 0)
     } else {
-        dds_buf
+        (dds_buf, header_size)
     };
 
-    let mut data_off = header_size;
     let mut w = w0;
     let mut h = h0;
     for _ in 0..use_mip {
-        let bw = (w as usize).div_ceil(4).max(1);
-        let bh = (h as usize).div_ceil(4).max(1);
+        let bw = (w as usize).div_ceil(4);
+        let bh = (h as usize).div_ceil(4);
         let mip_bytes = bw
             .checked_mul(bh)
             .and_then(|n| n.checked_mul(block_bytes))
@@ -200,8 +197,8 @@ pub fn decode_dds(
         h = (h >> 1).max(1);
     }
 
-    let bw = (w as usize).div_ceil(4).max(1);
-    let bh = (h as usize).div_ceil(4).max(1);
+    let bw = (w as usize).div_ceil(4);
+    let bh = (h as usize).div_ceil(4);
     let expected_size = bw
         .checked_mul(bh)
         .and_then(|n| n.checked_mul(block_bytes))
@@ -229,7 +226,7 @@ pub fn decode_dds(
             .checked_mul(h as usize)
             .and_then(|n| n.checked_mul(4))
             .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
-        let mut out = vec![0u8; out_len];
+        let mut out = crate::crypto::try_alloc_zeroed(out_len, "DDS output")?;
         let mut b_off = data_off;
         let has_bc3_alpha = four_cc == "DXT5";
         for by in 0..bh {
@@ -296,7 +293,7 @@ pub fn decode_dds(
             .checked_mul(h as usize)
             .and_then(|n| n.checked_mul(2))
             .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
-        let mut out = vec![0u8; out_len];
+        let mut out = crate::crypto::try_alloc_zeroed(out_len, "DDS output")?;
         let mut b_off = data_off;
         for by in 0..bh {
             for bx in 0..bw {
@@ -404,5 +401,45 @@ mod tests {
         let dx10 = fake_dds(b"DX10", 4, 4, 1);
         let edx = expect_err(decode_dds(&dx10, 0, "dx10.dds", 0));
         assert!(edx.contains("Unsupported DDS fourCC"), "unexpected: {edx}");
+    }
+
+    #[test]
+    fn test_decode_dds_partial_lz4_all_formats_mips_0_and_1() {
+        // 8x8 => 2x2 = 4 blocks; DXT1=32B, DXT5/BC5U=64B.
+        // Encode as raw LZ4 literals: token=(15<<4) + extra len byte(s) + zero bytes.
+        let encode_lz4_zeros = |len: usize| -> Vec<u8> {
+            let mut out = Vec::new();
+            out.push(0xF0);
+            let mut rem = len - 15;
+            while rem >= 255 {
+                out.push(255);
+                rem -= 255;
+            }
+            out.push(rem as u8);
+            out.resize(out.len() + len, 0);
+            out
+        };
+
+        for (four_cc, mip0_len, expected_fmt, channels) in [
+            (b"DXT1", 32usize, "RGBA8", 4usize),
+            (b"DXT5", 64usize, "RGBA8", 4usize),
+            (b"BC5U", 64usize, "RG8", 2usize),
+        ] {
+            let mut dds = fake_dds(four_cc, 8, 8, 2);
+            dds.extend_from_slice(&encode_lz4_zeros(mip0_len));
+            let expected_decomp = 128 + mip0_len * 2;
+
+            let m0 = decode_dds(&dds, 0, "lz4_m0.dds", expected_decomp).unwrap_or_else(|e| {
+                panic!("{} mip0 failed: {e}", String::from_utf8_lossy(four_cc))
+            });
+            assert_eq!((m0.width, m0.height, m0.format), (8, 8, expected_fmt));
+            assert_eq!(m0.data.len(), 8 * 8 * channels);
+
+            let m1 = decode_dds(&dds, 1, "lz4_m1.dds", expected_decomp).unwrap_or_else(|e| {
+                panic!("{} mip1 failed: {e}", String::from_utf8_lossy(four_cc))
+            });
+            assert_eq!((m1.width, m1.height, m1.format), (4, 4, expected_fmt));
+            assert_eq!(m1.data.len(), 4 * 4 * channels);
+        }
     }
 }

@@ -191,12 +191,17 @@ pub fn decrypt_paz_entry(data: &[u8], basename: &str) -> Vec<u8> {
     out
 }
 
+pub(crate) fn try_alloc_zeroed(len: usize, ctx: &str) -> Result<Vec<u8>, String> {
+    let mut buf = Vec::new();
+    buf.try_reserve_exact(len)
+        .map_err(|e| format!("{ctx} allocation failed ({len} bytes): {e}"))?;
+    buf.resize(len, 0);
+    Ok(buf)
+}
+
 /// Bounds-checked raw LZ4 block decompressor (handles overlapping match copies).
 pub fn lz4_block_decompress(src: &[u8], dst_size: usize) -> Result<Vec<u8>, String> {
-    let mut dst = Vec::new();
-    dst.try_reserve_exact(dst_size)
-        .map_err(|e| format!("LZ4 output allocation failed ({dst_size} bytes): {e}"))?;
-    dst.resize(dst_size, 0);
+    let mut dst = try_alloc_zeroed(dst_size, "LZ4 output")?;
     let mut s = 0usize;
     let mut d = 0usize;
 
@@ -275,6 +280,12 @@ pub fn lz4_block_decompress(src: &[u8], dst_size: usize) -> Result<Vec<u8>, Stri
         }
     }
 
+    if d != dst_size {
+        return Err(format!(
+            "LZ4 block truncated: decoded {d} of {dst_size} bytes"
+        ));
+    }
+
     Ok(dst)
 }
 
@@ -310,6 +321,20 @@ mod tests {
         let src2 = [0x2Fu8, b'a', b'b', 0x02, 0x00, 0x01];
         let out2 = lz4_block_decompress(&src2, 22).unwrap();
         assert_eq!(&out2, b"ababababababababababab");
+    }
+
+    #[test]
+    fn test_lz4_rejects_truncated_and_unallocatable_output() {
+        let e1 = lz4_block_decompress(&[], 1024).unwrap_err();
+        assert!(
+            e1.contains("LZ4 block truncated"),
+            "unexpected truncation error: {e1}"
+        );
+        let e2 = lz4_block_decompress(&[], usize::MAX).unwrap_err();
+        assert!(
+            e2.contains("LZ4 output allocation failed"),
+            "unexpected alloc error: {e2}"
+        );
     }
 
     #[test]

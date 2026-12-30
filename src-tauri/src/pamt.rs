@@ -296,14 +296,7 @@ impl PamtArchive {
         }
         f.seek(SeekFrom::Start(entry.offset))
             .map_err(|e| format!("Seek failed in {}: {}", paz_path.display(), e))?;
-        let mut raw = Vec::new();
-        raw.try_reserve_exact(entry.comp_size).map_err(|e| {
-            format!(
-                "PAZ buffer allocation failed ({} bytes): {e}",
-                entry.comp_size
-            )
-        })?;
-        raw.resize(entry.comp_size, 0);
+        let mut raw = crate::crypto::try_alloc_zeroed(entry.comp_size, "PAZ entry")?;
         f.read_exact(&mut raw).map_err(|e| {
             format!(
                 "Read failed for {}{} in {}: {}",

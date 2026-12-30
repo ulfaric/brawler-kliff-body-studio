@@ -151,7 +151,7 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
                 .get(p..p + 4)
                 .ok_or_else(|| format!("PAC header truncated reading f32 at offset {p}"))?;
             *slot = f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]);
-            p = checked_skip(buf, p, 4)?;
+            p += 4;
         }
         let sub_lods = checked_u8(buf, p)? as usize;
         if sub_lods == 0 {

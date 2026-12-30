@@ -267,6 +267,13 @@ where
             },
         );
         if key == "eye" {
+            let expected_len = (dec.width as usize)
+                .checked_mul(dec.height as usize)
+                .and_then(|n| n.checked_mul(4))
+                .unwrap_or(0);
+            if dec.format != "RGBA8" || expected_len == 0 || dec.data.len() != expected_len {
+                return Err("Eye texture must be RGBA8".into());
+            }
             eye_data = Some((dec.width, dec.height, dec.data));
         }
     }
