@@ -49,8 +49,6 @@ const DDS_DEFS: &[(&str, &str, u32)] = &[
     ("head_myurdin_n", "phm_00_head_base_middle_0018_n", 1),
     ("head_kliff", "phm_00_head_0001_macduff", 1),
     ("head_kliff_n", "phm_00_head_0001_macduff_n", 1),
-    ("head_muskan", "phm_00_head_0001", 1),
-    ("head_muskan_n", "cd_m0001_00_muscan_head_0001_n", 1),
     ("eye", "phm_00_eye_ball_0001", 0),
     ("tooth", "phm_00_tooth_0001", 1),
     ("eyebrow", "phw_00_eyebrow_0001", 1),
@@ -81,116 +79,6 @@ pub fn patch_meshparam_example_kliff(raw_xml: &str) -> Result<String, String> {
         ));
     }
     Ok(patched)
-}
-
-/// Programmatically derives patched `cd_m0001_00_muscan_head_0001.pac_xml` from vanilla
-/// `cd_m0001_00_muscan_head_0001.pac_xml` and `phm_00_head_00_0418.pac_xml` (zero bundled game XML!).
-pub fn patch_muskan_pac_xml(muskan_vanilla: &str, myurdin_vanilla: &str) -> Result<String, String> {
-    let norm = |s: &str| s.trim_start_matches('\u{FEFF}').replace("\r\n", "\n");
-    let mv = norm(muskan_vanilla);
-    let yv = norm(myurdin_vanilla);
-
-    // 1. Extract _wrinkleFileName header from Myurdin's SkinnedMeshPropertyCommon
-    let re_common = Regex::new(r"<SkinnedMeshPropertyCommon[^>]*/>").unwrap();
-    let common_hdr = re_common
-        .find(&yv)
-        .map(|m| m.as_str())
-        .ok_or_else(|| "Missing SkinnedMeshPropertyCommon in phm_00_head_00_0418.pac_xml".to_string())?;
-
-    // 2. Extract eyecover <Vector Name="_parameters">...</Vector> from Myurdin, switching alpha texture to phm
-    let re_eyecover_params = Regex::new(
-        r#"(?s)_materialName="SkinnedMeshEyeCover">\s*<Vector Name="_permutations"/>\s*(<Vector Name="_parameters">.*?</Vector>)"#,
-    )
-    .unwrap();
-    let raw_ec_params = re_eyecover_params
-        .captures(&yv)
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str())
-        .ok_or_else(|| "Missing SkinnedMeshEyeCover parameters in phm_00_head_00_0418.pac_xml".to_string())?;
-    let ec_params = raw_ec_params.replace(
-        "character/texture/phw_00_head_0001_alpha.dds",
-        "character/texture/phm_00_head_0001_alpha.dds",
-    );
-
-    // 3. Extract ModelProperty Index="0" Muskan head parameters block, insert _maskTexture at Index="3", bump 3..9 -> 4..10
-    let re_mp0_head_params = Regex::new(
-        r#"(?s)<ModelProperty Index="0"[^>]*>.*?_subMeshName="cd_m0001_00_muscan_head_0001"[^>]*>\s*<Material Name="_resourceMaterial" _materialName="SkinnedMeshSkinWrinkle">\s*<Vector Name="_permutations"/>\s*<Vector Name="_parameters">(.*?)</Vector>"#,
-    )
-    .unwrap();
-    let raw_head_params = re_mp0_head_params
-        .captures(&mv)
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str())
-        .ok_or_else(|| "Missing SkinnedMeshSkinWrinkle parameters in Muskan pac_xml".to_string())?;
-
-    let re_idx = Regex::new(r#"Index="(\d+)""#).unwrap();
-    let mask_entry = concat!(
-        "\t\t\t\t\t\t\t<MaterialParameterTexture StringItemID=\"_maskTexture\" ItemID=\"2\" _name=\"_maskTexture\" Index=\"3\">\n",
-        "\t\t\t\t\t\t\t\t<ResourceReferencePath_ITexture Name=\"_value\" _path=\"character/texture/phm_00_head_0001_m.dds\"/>\n",
-        "\t\t\t\t\t\t\t</MaterialParameterTexture>\n",
-    );
-    let mut inserted = false;
-    let re_param_tag = Regex::new(r#"(?m)^(\t{7}<MaterialParameter\w+[^>]*?Index=")(\d+)(")"#).unwrap();
-    let mut lines_out = String::new();
-    for line in raw_head_params.lines() {
-        if let Some(caps) = re_param_tag.captures(line) {
-            let idx: u32 = caps[2].parse().unwrap_or(0);
-            if idx == 3 && !inserted {
-                lines_out.push_str(mask_entry);
-                inserted = true;
-            }
-            if idx >= 3 {
-                let bumped = re_idx.replace(line, format!("Index=\"{}\"", idx + 1));
-                lines_out.push_str(&bumped);
-                lines_out.push('\n');
-                continue;
-            }
-        }
-        lines_out.push_str(line);
-        lines_out.push('\n');
-    }
-    // Trim leading/trailing blank whitespace lines so closing </Vector> isn't preceded by an extra indented blank line
-    let head_params_body = lines_out.trim_matches(|c| c == '\n' || c == '\r').trim_end();
-    let head_params_body = if head_params_body.starts_with('\t') {
-        head_params_body.to_string()
-    } else {
-        format!("\t\t\t\t\t\t\t{head_params_body}")
-    };
-    if !inserted {
-        return Err("Failed to insert _maskTexture at Index=3 in Muskan pac_xml".into());
-    }
-
-    let build_mp = |mp_idx: u32, id_base: u32, ec_id: u32, head_id: u32| -> String {
-        format!(
-            "\t<ModelProperty Index=\"{mp_idx}\" Version=\"Reflection\">\n\
-\t\t<SkinnedMeshProperty ReflectObjectXMLDataVersion=\"9\">\n\
-\t\t\t<Vector Name=\"_subMeshResources\" IdBase=\"{id_base}\" isOverrided=\"true\">\n\
-\t\t\t\t<SkinnedMeshMaterialWrapper ItemID=\"{ec_id}\" _subMeshName=\"cd_m0001_00_muscan_head_0001_eyecover\" _jiggleWindWeight=\"0\">\n\
-\t\t\t\t\t<Material Name=\"_resourceMaterial\" _materialName=\"SkinnedMeshEyeCover\">\n\
-\t\t\t\t\t\t<Vector Name=\"_permutations\"/>\n\
-\t\t\t\t\t\t{ec_params}\n\
-\t\t\t\t\t</Material>\n\
-\t\t\t\t</SkinnedMeshMaterialWrapper>\n\
-\t\t\t\t<SkinnedMeshMaterialWrapper ItemID=\"{head_id}\" _subMeshName=\"cd_m0001_00_muscan_head_0001\" _jiggleWindWeight=\"0\">\n\
-\t\t\t\t\t<Material Name=\"_resourceMaterial\" _materialName=\"SkinnedMeshSkinWrinkle\">\n\
-\t\t\t\t\t\t<Vector Name=\"_permutations\"/>\n\
-\t\t\t\t\t\t<Vector Name=\"_parameters\">\n\
-{head_params_body}\n\
-\t\t\t\t\t\t</Vector>\n\
-\t\t\t\t\t</Material>\n\
-\t\t\t\t</SkinnedMeshMaterialWrapper>\n\
-\t\t\t</Vector>\n\
-\t\t</SkinnedMeshProperty>\n\
-\t</ModelProperty>\n"
-        )
-    };
-
-    let out = format!(
-        "{common_hdr}\n<ModelPropertyList>\n{}{}</ModelPropertyList>\n",
-        build_mp(0, 45, 44, 45),
-        build_mp(1, 19, 18, 19)
-    );
-    Ok(out)
 }
 
 /// Builds `phm_00_nude_01_0003_macduff_mp1.prefab` (2,098 B, `_modelPropertyIndex = 1`).
@@ -235,13 +123,9 @@ where
     let (p03_vanilla_pabc, _) = archive.read("phm_00_nude_01_0003", ".pabc")?;
     let (head_myu_pabc, _) = archive.read("phm_00_head_00_0418", ".pabc")?;
     let (head_kli_pabc, _) = archive.read("phm_macduff_head_0001", ".pabc")?;
-    let (head_mus_pabc, _) = archive.read("cd_m0001_00_muscan_head_0001", ".pabc")?;
     let (pf0102, _) = archive.read("phm_00_nude_01_0002", ".prefab")?;
     let (pf0103mac, _) = archive.read("phm_00_nude_01_0003_macduff", ".prefab")?;
     let (raw_meshparam, _) = archive.read("meshparam_example_kliff", ".xml")?;
-    let (muskan_pac_xml_raw, _) = archive.read("cd_m0001_00_muscan_head_0001", ".pac_xml")?;
-    let (myurdin_pac_xml_raw, _) = archive.read("phm_00_head_00_0418", ".pac_xml")?;
-    let (muskan_pfdata_raw, _) = archive.read("cd_m0001_00_muscan_head_0001", ".prefabdata_xml")?;
 
     on_progress(30, "Patching templates", "Building prefab and Barber-preserving XML templates...");
     let mp1_prefab = build_mp1_prefab(&pf0102, &pf0103mac)?;
@@ -249,28 +133,22 @@ where
         std::str::from_utf8(&raw_meshparam)
             .map_err(|e| format!("Invalid UTF-8 in meshparam_example_kliff.xml: {e}"))?,
     )?;
-    let patched_muskan_pac_xml = patch_muskan_pac_xml(
-        std::str::from_utf8(&muskan_pac_xml_raw)
-            .map_err(|e| format!("Invalid UTF-8 in Muskan pac_xml: {e}"))?,
-        std::str::from_utf8(&myurdin_pac_xml_raw)
-            .map_err(|e| format!("Invalid UTF-8 in Myurdin pac_xml: {e}"))?,
-    )?;
-    let muskan_pfdata_xml = std::str::from_utf8(&muskan_pfdata_raw)
-        .map_err(|e| format!("Invalid UTF-8 in Muskan prefabdata_xml: {e}"))?
-        .trim_end()
-        .to_string()
-        + "\n";
 
     fs::write(cache_dir.join("phm_00_nude_01_0003_macduff_mp1.prefab"), &mp1_prefab)
         .map_err(|e| format!("Write prefab failed: {e}"))?;
     fs::write(cache_dir.join("meshparam_example_kliff.xml"), patched_meshparam.as_bytes())
         .map_err(|e| format!("Write meshparam failed: {e}"))?;
-    fs::write(cache_dir.join("cd_m0001_00_muscan_head_0001.pac_xml"), patched_muskan_pac_xml.as_bytes())
-        .map_err(|e| format!("Write muskan pac_xml failed: {e}"))?;
-    fs::write(cache_dir.join("cd_m0001_00_muscan_head_0002.prefabdata_xml"), muskan_pfdata_xml.as_bytes())
-        .map_err(|e| format!("Write muskan prefabdata_xml failed: {e}"))?;
 
-    on_progress(45, "Building 423-bone rig", "Resolving parent hierarchy and 3 native 1_phm templates...");
+    // Remove stale v1 Muskan cache files when re-extracting
+    for stale in [
+        "phm_00_nude_01_0003_base_muskan.pabc",
+        "cd_m0001_00_muscan_head_0001.pac_xml",
+        "cd_m0001_00_muscan_head_0002.prefabdata_xml",
+    ] {
+        let _ = fs::remove_file(cache_dir.join(stale));
+    }
+
+    on_progress(45, "Building 423-bone rig", "Resolving parent hierarchy and 2 native 1_phm templates...");
     let skel_bundle = build_skeleton_and_base_pabcs(
         &pab_buf,
         &base_pabc,
@@ -278,20 +156,17 @@ where
         &p03_vanilla_pabc,
         &head_myu_pabc,
         &head_kli_pabc,
-        &head_mus_pabc,
     )?;
     fs::write(cache_dir.join("phm_00_nude_01_0003_base_myurdin.pabc"), &skel_bundle.base_pabc_myurdin)
         .map_err(|e| format!("Write myurdin base pabc failed: {e}"))?;
     fs::write(cache_dir.join("phm_00_nude_01_0003_base_kliff.pabc"), &skel_bundle.base_pabc_kliff)
         .map_err(|e| format!("Write kliff base pabc failed: {e}"))?;
-    fs::write(cache_dir.join("phm_00_nude_01_0003_base_muskan.pabc"), &skel_bundle.base_pabc_muskan)
-        .map_err(|e| format!("Write muskan base pabc failed: {e}"))?;
     let skel_json = serde_json::to_string(&skel_bundle.skeleton)
         .map_err(|e| format!("Serialize skeleton.json failed: {e}"))?;
     fs::write(cache_dir.join("skeleton.json"), skel_json.as_bytes())
         .map_err(|e| format!("Write skeleton.json failed: {e}"))?;
 
-    on_progress(58, "Extracting 3D meshes", "Reading 10 character, head, eye, tooth & eyebrow .pac meshes...");
+    on_progress(58, "Extracting 3D meshes", "Reading 9 native 1_phm character, head, eye, tooth & eyebrow .pac meshes...");
     let mut pac_buffers: HashMap<&str, Vec<u8>> = HashMap::new();
     for &(_, pac_name, _) in MESH_DEFS {
         let (b, _) = archive.read(pac_name, ".pac")?;

@@ -82,7 +82,7 @@ None: there are no GitHub Actions workflows.
 ### baseline
 
 - Extraction & mod parity: `cargo test --manifest-path src-tauri/Cargo.toml --test parity -- --nocapture`.
-- Face-to-head bind-pose / in-game seam max distance (mm) across `head_myurdin`, `head_kliff`, and `head_muskan` vs `body` submesh 0.
+- Face-to-head bind-pose seam max distance (mm) across all cached `head_*` meshes (`head_myurdin`, `head_kliff`) vs `body` submesh 0, and rejection of unsupported `muskan` variant (`test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan`).
 - Release binary sizes (`.exe` and NSIS `-setup.exe`).
 
 ## Dependencies

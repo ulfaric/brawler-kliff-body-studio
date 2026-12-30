@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-pub const CACHE_VERSION: u32 = 1;
+pub const CACHE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,9 +32,6 @@ const REQUIRED_CACHE_FILES: &[&str] = &[
     "phm_00_nude_01_0003_macduff_mp1.prefab",
     "phm_00_nude_01_0003_base_myurdin.pabc",
     "phm_00_nude_01_0003_base_kliff.pabc",
-    "phm_00_nude_01_0003_base_muskan.pabc",
-    "cd_m0001_00_muscan_head_0001.pac_xml",
-    "cd_m0001_00_muscan_head_0002.prefabdata_xml",
 ];
 
 pub fn load_settings(settings_path: &Path) -> AppSettings {

@@ -23,7 +23,7 @@ const CUSTOM_PREFABDATA_XML: &str = "\
 #[serde(rename_all = "camelCase")]
 pub struct GenerateModRequest {
     pub mod_prefix: String,
-    /// Single head variant ONLY: "myurdin" | "kliff" | "muskan"
+    /// Single head variant ONLY: "myurdin" | "kliff"
     pub variant: String,
     pub character_scale: f64,
     pub head_scale: f64,
@@ -84,14 +84,6 @@ fn variant_spec(key: &str) -> Result<VariantSpec, String> {
             eyebrow: "phm_00_eyebrow_00_0002",
             eyelash: "phm_00_eyelash_00_0001_kliff",
             base_pabc_file: "phm_00_nude_01_0003_base_kliff.pabc",
-        }),
-        "muskan" => Ok(VariantSpec {
-            key: "muskan",
-            label: "Muskan Head",
-            head: "cd_m0001_00_muscan_head_0002",
-            eyebrow: "phm_00_eyebrow_00_0003",
-            eyelash: "phm_00_eyelash_00_0001",
-            base_pabc_file: "phm_00_nude_01_0003_base_muskan.pabc",
         }),
         other => Err(format!("Unsupported head variant: {other}")),
     }
@@ -312,21 +304,6 @@ pub fn generate_single_mod(
             pabc_buf,
         ),
     ];
-
-    if spec.key == "muskan" {
-        let mus_pf = fs::read(cache_dir.join("cd_m0001_00_muscan_head_0002.prefabdata_xml"))
-            .map_err(|e| format!("Failed to read cached muskan prefabdata_xml: {e}"))?;
-        let mus_pac = fs::read(cache_dir.join("cd_m0001_00_muscan_head_0001.pac_xml"))
-            .map_err(|e| format!("Failed to read cached muskan pac_xml: {e}"))?;
-        files.push((
-            "character/prefab/2_mon/cd_m0001_00_twofeet/cd_m0001_00_muscan/cd_m0001_00_muscan_head_0002.prefabdata_xml".into(),
-            mus_pf,
-        ));
-        files.push((
-            "character/modelproperty/2_mon/cd_m0001_00_twofeet/cd_m0001_00_muscan/cd_m0001_00_muscan_head_0001.pac_xml".into(),
-            mus_pac,
-        ));
-    }
 
     files.push(("modinfo.json".into(), modinfo.into_bytes()));
     files.push(("README.txt".into(), readme.into_bytes()));

@@ -1,8 +1,11 @@
 //! Integration & byte-exact parity tests against the local Crimson Desert installation
 //! and golden reference files (if present on this host). Zero hardcoded game paths.
 
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::PathBuf;
+
+use serde_json::Value;
 
 use brawler_kliff_body_studio_lib::extractor::extract_all;
 use brawler_kliff_body_studio_lib::mod_gen::{generate_single_mod, GenerateModRequest};
@@ -36,6 +39,17 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     let exports_dir = tmp.join("exports");
     let dmm_dir = tmp.join("dmm_mods");
 
+    // Plant stale v1 Muskan cache files to verify extract_all cleans them up
+    let stale_muskan_files = [
+        "phm_00_nude_01_0003_base_muskan.pabc",
+        "cd_m0001_00_muscan_head_0001.pac_xml",
+        "cd_m0001_00_muscan_head_0002.prefabdata_xml",
+    ];
+    fs::create_dir_all(&cache_dir).unwrap();
+    for stale in stale_muskan_files {
+        fs::write(cache_dir.join(stale), b"stale").unwrap();
+    }
+
     let mut last_pct = 0u8;
     let meta = extract_all(&game_dir, &cache_dir, |pct, _stage, _detail| {
         assert!(pct >= last_pct, "progress decreased: {pct} < {last_pct}");
@@ -45,6 +59,9 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     assert_eq!(last_pct, 100);
     assert!(is_cache_ready(&cache_dir));
     assert_eq!(PathBuf::from(&meta.game_path), game_dir);
+    for stale in stale_muskan_files {
+        assert!(!cache_dir.join(stale).exists(), "stale v1 file was not removed: {stale}");
+    }
 
     // Check skeleton stats & strict 87-bone allowlist
     let skel: SkeletonData =
@@ -53,12 +70,29 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     assert_eq!(skel.pom_bone_count, 411);
     assert_eq!(skel.parent_matches, 423);
     assert_eq!(skel.head_bone_count, 209);
+    assert!(!skel.head_variations.contains_key("muskan"));
     let allow_count = skel.bones.iter().filter(|b| allowed_axes_for_bone(b).is_some()).count();
     assert_eq!(allow_count, 87, "Expected exactly 87 whitelisted muscle-volume bones");
 
-    // Check binary asset sizes
-    assert_eq!(fs::metadata(cache_dir.join("meshes.bin")).unwrap().len(), 2_682_512);
-    assert_eq!(fs::metadata(cache_dir.join("textures.bin")).unwrap().len(), 21_233_664);
+    // Check mesh/texture manifest counts (9 native 1_phm meshes, 14 textures, zero Muskan)
+    let meshes_meta: Value =
+        serde_json::from_str(&fs::read_to_string(cache_dir.join("meshes_meta.json")).unwrap()).unwrap();
+    let mesh_map = meshes_meta["meshes"].as_object().unwrap();
+    assert_eq!(mesh_map.len(), 9);
+    assert!(!mesh_map.contains_key("head_muskan"));
+
+    let textures_meta: Value =
+        serde_json::from_str(&fs::read_to_string(cache_dir.join("textures_meta.json")).unwrap()).unwrap();
+    let tex_map = textures_meta["textures"].as_object().unwrap();
+    assert_eq!(tex_map.len(), 14);
+    assert!(!tex_map.contains_key("head_muskan"));
+    assert!(!tex_map.contains_key("head_muskan_n"));
+
+    // Check deterministic binary asset sizes (Cache v2: 9 native 1_phm meshes, 14 textures)
+    let meshes_len = fs::metadata(cache_dir.join("meshes.bin")).unwrap().len();
+    let textures_len = fs::metadata(cache_dir.join("textures.bin")).unwrap().len();
+    assert_eq!(meshes_len, 2_502_936, "Unexpected Cache v2 meshes.bin length");
+    assert_eq!(textures_len, 18_087_936, "Unexpected Cache v2 textures.bin length");
 
     // Compare byte-for-byte against optional golden reference studio directory (via env var)
     if let Ok(ref_root_str) = std::env::var("BKS_GOLDEN_STUDIO_DIR") {
@@ -66,15 +100,10 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
         if ref_root.exists() {
             let ref_data = ref_root.join("data");
             for file in [
-                "meshes.bin",
-                "textures.bin",
                 "meshparam_example_kliff.xml",
                 "phm_00_nude_01_0003_macduff_mp1.prefab",
                 "phm_00_nude_01_0003_base_myurdin.pabc",
                 "phm_00_nude_01_0003_base_kliff.pabc",
-                "phm_00_nude_01_0003_base_muskan.pabc",
-                "cd_m0001_00_muscan_head_0001.pac_xml",
-                "cd_m0001_00_muscan_head_0002.prefabdata_xml",
             ] {
                 let actual = fs::read(cache_dir.join(file)).unwrap();
                 let expected = fs::read(ref_data.join(file)).unwrap();
@@ -104,11 +133,30 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
             assert_eq!(preset.name, "v1");
             assert_eq!(preset.bone_scales.len(), 87);
 
+            // Unsupported Muskan variant must be rejected
+            assert!(generate_single_mod(
+                &cache_dir,
+                &exports_dir,
+                Some(&dmm_dir),
+                &GenerateModRequest {
+                    mod_prefix: "Brawler Kliff Custom".into(),
+                    variant: "muskan".into(),
+                    character_scale: preset.character_scale,
+                    head_scale: preset.head_scale,
+                    bone_scales: preset.bone_scales.clone(),
+                    minimal_clothing: true,
+                    append_variant_suffix: true,
+                    install_to_dmm: true,
+                    export_zip: true,
+                    zip_output_path: None,
+                },
+            )
+            .is_err());
+
             let ref_dmm = std::env::var("BKS_GOLDEN_DMM_DIR").ok().map(PathBuf::from);
             for (vk, folder_name, expected_count) in [
                 ("myurdin", "Brawler Kliff Custom - Myurdin Head", 7usize),
                 ("kliff", "Brawler Kliff Custom - Kliff Head", 7usize),
-                ("muskan", "Brawler Kliff Custom - Muskan Head", 9usize),
             ] {
                 let res = generate_single_mod(
                     &cache_dir,
@@ -135,17 +183,13 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
 
                 if let Some(ref dmm_root) = ref_dmm {
                     if dmm_root.join(folder_name).exists() {
-                        let mut rels = vec![
+                        let rels = [
                             "character/appearance/1_pc/1_phm/cd_phm_macduff/cd_phm_macduff_00000.app_xml",
                             "character/descriptors/customizationmeta/meshparam_example_kliff.xml",
                             "character/bin__/prefab/1_pc/01_phm/nude/phm_00_nude_01_0003_macduff.prefab",
                             "character/prefab/1_pc/01_phm/nude/phm_00_nude_01_0003_macduff.prefabdata_xml",
                             "character/binary/skeletonvariation/1_pc/1_phm/nude/phm_00_nude_01_0003.pabc",
                         ];
-                        if vk == "muskan" {
-                            rels.push("character/prefab/2_mon/cd_m0001_00_twofeet/cd_m0001_00_muscan/cd_m0001_00_muscan_head_0002.prefabdata_xml");
-                            rels.push("character/modelproperty/2_mon/cd_m0001_00_twofeet/cd_m0001_00_muscan/cd_m0001_00_muscan_head_0001.pac_xml");
-                        }
                         for rel in rels {
                             let actual = fs::read(dmm_dir.join(folder_name).join(rel)).unwrap();
                             let expected = fs::read(dmm_root.join(folder_name).join(rel)).unwrap();
@@ -158,4 +202,187 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     }
 
     let _ = fs::remove_dir_all(&tmp);
+}
+
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+type WeldKey = (i32, i32, i32);
+
+fn weld_key(p: [f32; 3]) -> WeldKey {
+    (
+        (p[0] * 5000.0).round() as i32,
+        (p[1] * 5000.0).round() as i32,
+        (p[2] * 5000.0).round() as i32,
+    )
+}
+
+fn read_mesh_positions(bin: &[u8], meta: &Value) -> Vec<[f32; 3]> {
+    let vert_count = meta["vertCount"].as_u64().expect("missing vertCount") as usize;
+    let offset = meta["posOffset"].as_u64().expect("missing posOffset") as usize;
+    let mut out = Vec::with_capacity(vert_count);
+    for i in 0..vert_count {
+        let base = offset + i * 12;
+        let x = f32::from_le_bytes(bin[base..base + 4].try_into().unwrap());
+        let y = f32::from_le_bytes(bin[base + 4..base + 8].try_into().unwrap());
+        let z = f32::from_le_bytes(bin[base + 8..base + 12].try_into().unwrap());
+        out.push([x, y, z]);
+    }
+    out
+}
+
+fn read_mesh_indices(bin: &[u8], meta: &Value) -> Vec<u32> {
+    let idx_count = meta["idxCount"].as_u64().expect("missing idxCount") as usize;
+    let offset = meta["indicesOffset"].as_u64().expect("missing indicesOffset") as usize;
+    let mut out = Vec::with_capacity(idx_count);
+    for i in 0..idx_count {
+        let base = offset + i * 4;
+        out.push(u32::from_le_bytes(bin[base..base + 4].try_into().unwrap()));
+    }
+    out
+}
+
+fn face_cutout_border_vertices(
+    pos: &[[f32; 3]],
+    indices: &[u32],
+    idx_start: usize,
+    idx_count: usize,
+    min_y: f32,
+) -> Vec<usize> {
+    let mut edges: HashMap<(WeldKey, WeldKey), (usize, [usize; 2])> = HashMap::new();
+    for tri in indices[idx_start..idx_start + idx_count].chunks_exact(3) {
+        let [a, b, c] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let ku = weld_key(pos[u]);
+            let kv = weld_key(pos[v]);
+            if ku == kv {
+                continue;
+            }
+            let key = if ku < kv { (ku, kv) } else { (kv, ku) };
+            edges
+                .entry(key)
+                .and_modify(|(count, _)| *count += 1)
+                .or_insert((1, [u, v]));
+        }
+    }
+
+    let mut border = BTreeSet::new();
+    for (count, [u, v]) in edges.into_values() {
+        if count == 1 {
+            if pos[u][1] > min_y {
+                border.insert(u);
+            }
+            if pos[v][1] > min_y {
+                border.insert(v);
+            }
+        }
+    }
+    border.into_iter().collect()
+}
+
+fn max_distance_to_mesh_mm(
+    border_verts: &[usize],
+    body_pos: &[[f32; 3]],
+    head_pos: &[[f32; 3]],
+) -> f64 {
+    let mut max_mm = 0.0f64;
+    for &vi in border_verts {
+        let bp = body_pos[vi];
+        let mut best_sq = f64::INFINITY;
+        for hp in head_pos {
+            let dx = f64::from(bp[0] - hp[0]);
+            let dy = f64::from(bp[1] - hp[1]);
+            let dz = f64::from(bp[2] - hp[2]);
+            let d_sq = dx * dx + dy * dy + dz * dz;
+            if d_sq < best_sq {
+                best_sq = d_sq;
+            }
+        }
+        let d_mm = best_sq.sqrt() * 1000.0;
+        if d_mm > max_mm {
+            max_mm = d_mm;
+        }
+    }
+    max_mm
+}
+
+#[test]
+fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
+    let Some(game_dir) = detect_game_path() else {
+        eprintln!("Skipping game-dependent parity test (Crimson Desert not detected on this host).");
+        return;
+    };
+
+    let tmp = TempDirGuard(temp_dir("head_seam"));
+    let cache_dir = tmp.0.join("cache");
+    let exports_dir = tmp.0.join("exports");
+
+    extract_all(&game_dir, &cache_dir, |_, _, _| {}).expect("extract_all failed");
+
+    let meta_str = fs::read_to_string(cache_dir.join("meshes_meta.json"))
+        .expect("read meshes_meta.json failed");
+    let meta: Value = serde_json::from_str(&meta_str).expect("parse meshes_meta.json failed");
+    let bin = fs::read(cache_dir.join("meshes.bin")).expect("read meshes.bin failed");
+
+    let meshes = meta["meshes"]
+        .as_object()
+        .expect("meshes_meta.json missing meshes object");
+    let body_meta = meshes.get("body").expect("missing body mesh");
+    let body_pos = read_mesh_positions(&bin, body_meta);
+    let body_indices = read_mesh_indices(&bin, body_meta);
+    let sub0 = &body_meta["submeshes"][0];
+    let idx_start = sub0["idxStart"].as_u64().expect("missing idxStart") as usize;
+    let idx_count = sub0["idxCount"].as_u64().expect("missing idxCount") as usize;
+
+    let border_verts = face_cutout_border_vertices(&body_pos, &body_indices, idx_start, idx_count, 1.56);
+    assert!(
+        !border_verts.is_empty(),
+        "expected non-empty body scalp face-cutout border vertices with y > 1.56"
+    );
+
+    let mut head_keys: Vec<&String> = meshes.keys().filter(|k| k.starts_with("head_")).collect();
+    head_keys.sort();
+    assert!(!head_keys.is_empty(), "expected at least one head_* mesh");
+
+    let mut seam_failures = Vec::new();
+    for key in head_keys {
+        let head_pos = read_mesh_positions(&bin, &meshes[key]);
+        let max_mm = max_distance_to_mesh_mm(&border_verts, &body_pos, &head_pos);
+        println!("{key}: face-cutout border max distance = {max_mm:.4} mm ({} verts)", border_verts.len());
+        if max_mm >= 0.5 {
+            seam_failures.push(format!("{key} ({max_mm:.4} mm >= 0.5 mm)"));
+        }
+    }
+    assert!(
+        seam_failures.is_empty(),
+        "head face-cutout seam gap exceeded 0.5 mm: {}",
+        seam_failures.join(", ")
+    );
+
+    let make_req = |variant: &str| GenerateModRequest {
+        mod_prefix: "Brawler Kliff Custom".into(),
+        variant: variant.into(),
+        character_scale: 1.0,
+        head_scale: 1.0,
+        bone_scales: Default::default(),
+        minimal_clothing: true,
+        append_variant_suffix: true,
+        install_to_dmm: false,
+        export_zip: true,
+        zip_output_path: None,
+    };
+
+    assert!(
+        generate_single_mod(&cache_dir, &exports_dir, None, &make_req("muskan")).is_err(),
+        "expected generate_single_mod to reject unsupported variant 'muskan'"
+    );
+    for supported in ["myurdin", "kliff"] {
+        generate_single_mod(&cache_dir, &exports_dir, None, &make_req(supported))
+            .unwrap_or_else(|e| panic!("expected generate_single_mod to accept '{supported}', got: {e}"));
+    }
 }

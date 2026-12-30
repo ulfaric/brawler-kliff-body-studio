@@ -56,7 +56,7 @@ muscular body mods for Crimson Desert (Definitive Mod Manager compatible folders
 | 5 | Strict 87-bone symmetric muscle-volume allowlist + SSC 3x3 scaling + vanilla locked skeleton | Settled |
 | 6 | Full `v1.json` preset schema compatibility | Settled |
 | 7 | No GitHub Actions; all checks and builds run locally on Windows | Settled |
-| 8 | Myurdin & Kliff heads are verified clean; do not alter them for Muskan's mismatch | Settled (2026-12-30) |
+| 8 | Myurdin & Kliff are the only supported heads; incompatible `2_mon` Muskan head removed per owner decision | Settled (2026-12-30) |
 
 ## Threat model
 

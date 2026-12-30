@@ -47,7 +47,6 @@ pub struct BuiltSkeletonBundle {
     pub hash_to_bone_idx: HashMap<u32, usize>,
     pub base_pabc_myurdin: Vec<u8>,
     pub base_pabc_kliff: Vec<u8>,
-    pub base_pabc_muskan: Vec<u8>,
 }
 
 #[inline]
@@ -217,7 +216,6 @@ pub fn build_skeleton_and_base_pabcs(
     p03_vanilla_pabc: &[u8],
     head_myurdin_pabc: &[u8],
     head_kliff_pabc: &[u8],
-    head_muskan_pabc: &[u8],
 ) -> Result<BuiltSkeletonBundle, String> {
     if pom_pabc.len() != 161_140 {
         return Err(format!("Unexpected pom_00_nude_01_0002.pabc len: {}", pom_pabc.len()));
@@ -245,7 +243,6 @@ pub fn build_skeleton_and_base_pabcs(
     let (_, p03_map) = parse_pabc_map(p03_vanilla_pabc)?;
     let (_, head_myurdin_map) = parse_pabc_map(head_myurdin_pabc)?;
     let (_, head_kliff_map) = parse_pabc_map(head_kliff_pabc)?;
-    let (_, head_muskan_map) = parse_pabc_map(head_muskan_pabc)?;
 
     let mut base_m1u = Vec::with_capacity(base_count);
     let mut base_m2 = Vec::with_capacity(base_count);
@@ -514,7 +511,6 @@ pub fn build_skeleton_and_base_pabcs(
 
     let base_pabc_myurdin = build_variant_base(&head_myurdin_map)?;
     let base_pabc_kliff = build_variant_base(&head_kliff_map)?;
-    let base_pabc_muskan = build_variant_base(&head_muskan_map)?;
 
     let build_head_var = |h_map: &HashMap<u32, PabcRec>| -> BTreeMap<String, [f64; 16]> {
         let mut m = BTreeMap::new();
@@ -531,7 +527,6 @@ pub fn build_skeleton_and_base_pabcs(
     let mut head_variations = BTreeMap::new();
     head_variations.insert("myurdin".to_string(), build_head_var(&head_myurdin_map));
     head_variations.insert("kliff".to_string(), build_head_var(&head_kliff_map));
-    head_variations.insert("muskan".to_string(), build_head_var(&head_muskan_map));
 
     Ok(BuiltSkeletonBundle {
         skeleton: SkeletonData {
@@ -546,7 +541,6 @@ pub fn build_skeleton_and_base_pabcs(
         hash_to_bone_idx,
         base_pabc_myurdin,
         base_pabc_kliff,
-        base_pabc_muskan,
     })
 }
 

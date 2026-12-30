@@ -22,11 +22,11 @@ Repository- and Windows-specific traps. See the shared VeilNet `hazards.md` for 
 
 ## Character mesh compatibility
 
-- **`2_mon` Muskan head vs `1_phm` human scalp:** `cd_m0001_00_muscan_head_0001.pac` was authored
+- **`2_mon` Muskan head excluded from supported heads:** `cd_m0001_00_muscan_head_0001.pac` was authored
   for Muskan's own `cd_m0001_00_muscan_nude_0001.pac`, leaving a `3.38 mm` bind-pose / `3.39 mm`
   in-game gap across `42/70` border vertices (`1.83–1.93 mm` at the temples/forehead) when mated to
   `phm_00_nude_00_0001.pac`. By contrast, `Myurdin` (`0.037 mm`) and `Kliff` (`0.030 mm`) are native
-  `1_phm` heads and match seamlessly.
+  `1_phm` heads and match seamlessly, so Muskan is excluded and rejected by `generate_single_mod`.
 
 ## Cache versioning & licensing
 

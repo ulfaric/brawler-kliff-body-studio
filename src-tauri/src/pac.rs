@@ -173,7 +173,6 @@ pub const MESH_DEFS: &[(&str, &str, bool)] = &[
     ("underwear", "phm_00_uw_00_0001", false),
     ("head_myurdin", "phm_00_head_00_0418", true),
     ("head_kliff", "phm_00_head_00_0001_macduff", true),
-    ("head_muskan", "cd_m0001_00_muscan_head_0001", true),
     ("eye_left", "phm_00_eyeleft_00_0001", false),
     ("eye_right", "phm_00_eyeright_00_0001", false),
     ("tooth", "phm_00_tooth_00_0001", false),
