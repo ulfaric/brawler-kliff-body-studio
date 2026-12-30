@@ -2122,8 +2122,14 @@
   async function refreshPresets() {
     try {
       const presets = await invoke('list_presets_cmd');
-      pendingDeletePresetId = null;
       lastPresets = presets || [];
+      if (deletingPresetId !== null) return;
+      if (
+        pendingDeletePresetId !== null &&
+        !lastPresets.some(item => item.id === pendingDeletePresetId)
+      ) {
+        pendingDeletePresetId = null;
+      }
       renderPresetList(lastPresets);
     } catch (err) {
       showToast('Failed to load presets: ' + err, 'err');
@@ -2179,12 +2185,19 @@
           deletingPresetId = p.id;
           confirmBtn.disabled = true;
           cancelBtn.disabled = true;
+          let deleted = false;
           try {
             await invoke('delete_preset_cmd', { id: p.id });
+            deleted = true;
+          } catch (err) {
+            showToast('Failed to delete preset: ' + err, 'err');
+          } finally {
+            deletingPresetId = null;
+          }
+          if (deleted) {
             const active = document.activeElement;
             const shouldRefocus = active === document.body || el.contains(active);
             pendingDeletePresetId = null;
-            deletingPresetId = null;
             lastPresets = lastPresets.filter(item => item.id !== p.id);
             renderPresetList(lastPresets);
             showToast(`Deleted preset "${p.name}".`, 'ok');
@@ -2193,11 +2206,8 @@
               if (inp) inp.focus();
             }
             await refreshPresets();
-          } catch (err) {
-            deletingPresetId = null;
-            confirmBtn.disabled = false;
-            cancelBtn.disabled = false;
-            showToast('Failed to delete preset: ' + err, 'err');
+          } else {
+            renderPresetList(lastPresets);
           }
         });
         cancelBtn.addEventListener('click', () => {
@@ -2241,7 +2251,7 @@
   // ---- Wire Controls ----
   document.querySelectorAll('.tab').forEach(tab => {
     tab.addEventListener('click', () => {
-      if (pendingDeletePresetId !== null) {
+      if (pendingDeletePresetId !== null && deletingPresetId === null) {
         pendingDeletePresetId = null;
         renderPresetList(lastPresets);
       }
@@ -2256,16 +2266,21 @@
   });
 
   // Accessible dismissible ? info tips (single class-based controller)
-  document.addEventListener('mouseup', () => {
+  const clearTipPointer = () => {
     setTimeout(() => { tipPointerInside = false; }, 0);
-  });
+  };
+  document.addEventListener('mouseup', clearTipPointer);
+  document.addEventListener('pointercancel', clearTipPointer);
+  window.addEventListener('blur', () => { tipPointerInside = false; });
   document.querySelectorAll('.tip-wrap').forEach(wrap => {
     const btn = wrap.querySelector('.tip-btn');
     const pop = wrap.querySelector('.tip-pop');
     if (!btn) return;
     if (pop) {
       pop.addEventListener('click', e => e.stopPropagation());
-      pop.addEventListener('mousedown', () => { tipPointerInside = true; });
+      pop.addEventListener('mousedown', e => {
+        if (e.button === 0) tipPointerInside = true;
+      });
     }
     wrap.addEventListener('mouseenter', () => {
       if (!tipDismissed.has(wrap)) {
