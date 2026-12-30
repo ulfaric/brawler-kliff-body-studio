@@ -158,11 +158,17 @@ pub fn decode_dds(
     let mut need_downsample = 0u32;
     let owned_src: Vec<u8>;
     let src_buf: &[u8] = if expected_decomp_size > 0 && dds_buf.len() < expected_decomp_size {
-        let bw0 = (w0 as usize).div_ceil(4);
-        let bh0 = (h0 as usize).div_ceil(4);
-        let mip0_bytes = bw0.max(1) * bh0.max(1) * block_bytes;
+        let bw0 = (w0 as usize).div_ceil(4).max(1);
+        let bh0 = (h0 as usize).div_ceil(4).max(1);
+        let mip0_bytes = bw0
+            .checked_mul(bh0)
+            .and_then(|n| n.checked_mul(block_bytes))
+            .ok_or_else(|| format!("DDS dimensions overflow for {name}: {w0}x{h0}"))?;
         let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
-        let mut combined = Vec::with_capacity(header_size + mip0_bytes);
+        let cap = header_size
+            .checked_add(mip0_bytes)
+            .ok_or_else(|| format!("DDS buffer size overflow for {name}"))?;
+        let mut combined = Vec::with_capacity(cap);
         combined.extend_from_slice(&dds_buf[..header_size]);
         combined.extend_from_slice(&mip0_raw);
         owned_src = combined;
@@ -179,18 +185,29 @@ pub fn decode_dds(
     for _ in 0..use_mip {
         let bw = (w as usize).div_ceil(4).max(1);
         let bh = (h as usize).div_ceil(4).max(1);
-        data_off += bw * bh * block_bytes;
+        let mip_bytes = bw
+            .checked_mul(bh)
+            .and_then(|n| n.checked_mul(block_bytes))
+            .ok_or_else(|| format!("DDS mip dimensions overflow for {name}: {w}x{h}"))?;
+        data_off = data_off
+            .checked_add(mip_bytes)
+            .ok_or_else(|| format!("DDS mip offset overflow for {name}"))?;
         w = (w >> 1).max(1);
         h = (h >> 1).max(1);
     }
 
     let bw = (w as usize).div_ceil(4).max(1);
     let bh = (h as usize).div_ceil(4).max(1);
-    let expected_size = bw * bh * block_bytes;
-    if data_off + expected_size > src_buf.len() {
+    let expected_size = bw
+        .checked_mul(bh)
+        .and_then(|n| n.checked_mul(block_bytes))
+        .ok_or_else(|| format!("DDS dimensions overflow for {name}: {w}x{h}"))?;
+    let end_off = data_off
+        .checked_add(expected_size)
+        .ok_or_else(|| format!("DDS buffer size overflow for {name}"))?;
+    if end_off > src_buf.len() {
         return Err(format!(
-            "DDS buffer truncated for {name}: need {}, got {}",
-            data_off + expected_size,
+            "DDS buffer truncated for {name}: need {end_off}, got {}",
             src_buf.len()
         ));
     }
@@ -204,7 +221,11 @@ pub fn decode_dds(
     let mut b_idx = [0usize; 16];
 
     if format == "RGBA8" {
-        let mut out = vec![0u8; (w * h) as usize * 4];
+        let out_len = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
+        let mut out = vec![0u8; out_len];
         let mut b_off = data_off;
         let has_bc3_alpha = four_cc == "DXT5";
         for by in 0..bh {
@@ -267,7 +288,11 @@ pub fn decode_dds(
             data: cd,
         })
     } else {
-        let mut out = vec![0u8; (w * h) as usize * 2];
+        let out_len = (w as usize)
+            .checked_mul(h as usize)
+            .and_then(|n| n.checked_mul(2))
+            .ok_or_else(|| format!("DDS output dimensions overflow for {name}: {w}x{h}"))?;
+        let mut out = vec![0u8; out_len];
         let mut b_off = data_off;
         for by in 0..bh {
             for bx in 0..bw {
@@ -308,5 +333,31 @@ pub fn decode_dds(
             four_cc,
             data: cd,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_dds(four_cc: &[u8; 4], w: u32, h: u32, mip_count: u32) -> Vec<u8> {
+        let mut buf = vec![0u8; 128];
+        buf[0..4].copy_from_slice(b"DDS ");
+        buf[12..16].copy_from_slice(&h.to_le_bytes());
+        buf[16..20].copy_from_slice(&w.to_le_bytes());
+        buf[28..32].copy_from_slice(&mip_count.to_le_bytes());
+        buf[84..88].copy_from_slice(four_cc);
+        buf
+    }
+
+    #[test]
+    fn test_decode_dds_rejects_overflowing_dimensions() {
+        let dxt5 = fake_dds(b"DXT5", 0xFFFF_FFFF, 0xFFFF_FFFF, 1);
+        assert!(decode_dds(&dxt5, 0, "bad_dxt5.dds", 0).is_err());
+        assert!(decode_dds(&dxt5, 0, "bad_dxt5_lz4.dds", 200).is_err());
+
+        let bc5u = fake_dds(b"BC5U", 0xFFFF_FFFF, 0xFFFF_FFFF, 1);
+        assert!(decode_dds(&bc5u, 0, "bad_bc5u.dds", 0).is_err());
+        assert!(decode_dds(&bc5u, 0, "bad_bc5u_lz4.dds", 200).is_err());
     }
 }

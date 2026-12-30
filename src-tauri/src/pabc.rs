@@ -1,4 +1,4 @@
-//! 423-bone skeleton builder, exact `trueParent` resolver, 3 native `1_phm` base `.pabc` templates,
+//! 423-bone skeleton builder, exact `trueParent` resolver, 2 native `1_phm` base `.pabc` templates,
 //! strict 87-bone symmetric muscle-volume allowlist, and SSC custom `.pabc` generator.
 
 use regex::Regex;
@@ -228,6 +228,12 @@ pub fn build_skeleton_and_base_pabcs(
         return Err(format!(
             "Unexpected pom_00_nude_01_0002.pabc len: {}",
             pom_pabc.len()
+        ));
+    }
+    if p03_vanilla_pabc.len() < 20 {
+        return Err(format!(
+            "Unexpected vanilla phm_00_nude_01_0003.pabc: len={} (expected {NATIVE_PABC_LEN})",
+            p03_vanilla_pabc.len()
         ));
     }
     if p03_vanilla_pabc.len() != NATIVE_PABC_LEN
@@ -852,5 +858,12 @@ mod tests {
             ..structural
         };
         assert!(allowed_axes_for_bone(&head_bone).is_none());
+    }
+
+    #[test]
+    fn test_build_skeleton_rejects_short_p03_pabc_without_panicking() {
+        let pom = vec![0u8; 161_140];
+        let res = build_skeleton_and_base_pabcs(&[], &[], &pom, &[], &[], &[]);
+        assert!(res.is_err());
     }
 }

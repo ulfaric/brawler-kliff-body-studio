@@ -111,45 +111,89 @@ impl PamtArchive {
         let d09 = fs::read(&pamt_path)
             .map_err(|e| format!("Failed to read {}: {}", pamt_path.display(), e))?;
 
-        let mut o = 12 + (read_u32(&d09, 4)? as usize) * 12;
+        let paz_count = read_u32(&d09, 4)? as usize;
+        let paz_table_bytes = paz_count
+            .checked_mul(12)
+            .ok_or_else(|| "0.pamt PAZ table size overflow".to_string())?;
+        let mut o = 12usize
+            .checked_add(paz_table_bytes)
+            .ok_or_else(|| "0.pamt PAZ table offset overflow".to_string())?;
         let s1 = read_u32(&d09, o)? as usize;
-        o += 4;
+        o = o
+            .checked_add(4)
+            .ok_or_else(|| "0.pamt folder trie offset overflow".to_string())?;
         // Skip folder trie parsing once offset verified — filenames uniquely identify our targets
-        if o + s1 > d09.len() {
+        let s1_end = o
+            .checked_add(s1)
+            .ok_or_else(|| "0.pamt folder trie size overflow".to_string())?;
+        if s1_end > d09.len() {
             return Err("0.pamt folder trie out of bounds".into());
         }
-        o += s1;
+        o = s1_end;
 
         let s2 = read_u32(&d09, o)? as usize;
-        o += 4;
+        o = o
+            .checked_add(4)
+            .ok_or_else(|| "0.pamt file trie offset overflow".to_string())?;
         let f2 = parse_trie(&d09, o, s2)?;
-        o += s2;
+        o = o
+            .checked_add(s2)
+            .ok_or_else(|| "0.pamt file trie size overflow".to_string())?;
 
         let fc = read_u32(&d09, o)? as usize;
-        o += 8;
+        o = o
+            .checked_add(8)
+            .ok_or_else(|| "0.pamt file entry table offset overflow".to_string())?;
+        if o > d09.len() {
+            return Err("0.pamt file entry table header out of bounds".into());
+        }
+        let fes_bytes = fc
+            .checked_mul(16)
+            .ok_or_else(|| "0.pamt file entry count overflow".to_string())?;
+        let fes_end = o
+            .checked_add(fes_bytes)
+            .ok_or_else(|| "0.pamt file entry table offset overflow".to_string())?;
+        if fes_end > d09.len() {
+            return Err("0.pamt file entry table out of bounds".into());
+        }
 
         let mut fes = Vec::with_capacity(fc);
         let mut trc = 0usize;
         for _ in 0..fc {
             let start_idx = read_u32(&d09, o + 4)? as usize;
             let count = read_u32(&d09, o + 8)? as usize;
-            if start_idx + count > trc {
-                trc = start_idx + count;
+            let end_idx = start_idx
+                .checked_add(count)
+                .ok_or_else(|| "0.pamt record range overflow".to_string())?;
+            if end_idx > trc {
+                trc = end_idx;
             }
             fes.push((start_idx, count));
             o += 16;
         }
 
         let rs = o;
-        let mut eo = rs + trc * 20;
+        let rec_bytes = trc
+            .checked_mul(20)
+            .ok_or_else(|| "0.pamt record table size overflow".to_string())?;
+        let mut eo = rs
+            .checked_add(rec_bytes)
+            .ok_or_else(|| "0.pamt record table offset overflow".to_string())?;
+        if eo > d09.len() {
+            return Err("0.pamt record table out of bounds".into());
+        }
         let es = read_u32(&d09, eo)? as usize;
-        eo += 4;
-        if eo + es > d09.len() {
+        eo = eo
+            .checked_add(4)
+            .ok_or_else(|| "0.pamt extension table offset overflow".to_string())?;
+        let ext_end = eo
+            .checked_add(es)
+            .ok_or_else(|| "0.pamt extension table size overflow".to_string())?;
+        if ext_end > d09.len() {
             return Err("0.pamt extension table out of bounds".into());
         }
         let mut el = Vec::new();
         let mut cur = eo;
-        let ext_end = eo + es;
         while cur < ext_end {
             if let Some(rel_nul) = d09[cur..ext_end].iter().position(|&b| b == 0) {
                 let s = String::from_utf8_lossy(&d09[cur..cur + rel_nul]).into_owned();
@@ -252,5 +296,43 @@ impl PamtArchive {
         let decomp = entry.decomp_size;
         let data = self.read_entry(entry)?;
         Ok((data, decomp))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_pamt(tag: &str, data: &[u8]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "bk_studio_pamt_{tag}_{}_{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("0009")).unwrap();
+        fs::write(dir.join("0009").join("0.pamt"), data).unwrap();
+        dir
+    }
+
+    #[test]
+    fn test_pamt_open_rejects_huge_file_count_and_record_overflow() {
+        // 24-byte header: paz_count=0 (at 4), s1=0 (at 12), s2=0 (at 16), fc=0xFFFF_FFFF (at 20)
+        let mut huge_fc = vec![0u8; 28];
+        huge_fc[20..24].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        let d1 = write_pamt("huge_fc", &huge_fc);
+        let res1 = PamtArchive::open(&d1);
+        let _ = fs::remove_dir_all(&d1);
+        assert!(res1.is_err());
+
+        // 44-byte buffer: paz_count=0, s1=0, s2=0, fc=1, start_idx=0xFFFF_FFFF, count=1 (trc overflow)
+        let mut trc_ovf = vec![0u8; 44];
+        trc_ovf[20..24].copy_from_slice(&1u32.to_le_bytes());
+        trc_ovf[28 + 4..28 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        trc_ovf[28 + 8..28 + 12].copy_from_slice(&1u32.to_le_bytes());
+        let d2 = write_pamt("trc_ovf", &trc_ovf);
+        let res2 = PamtArchive::open(&d2);
+        let _ = fs::remove_dir_all(&d2);
+        assert!(res2.is_err());
     }
 }

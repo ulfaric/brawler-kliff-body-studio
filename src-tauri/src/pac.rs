@@ -66,11 +66,6 @@ fn read_u32(buf: &[u8], off: usize) -> u32 {
 }
 
 #[inline]
-fn read_f32(buf: &[u8], off: usize) -> f32 {
-    f32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]])
-}
-
-#[inline]
 fn decode_half(u: u16) -> f32 {
     let s = ((u & 0x8000) >> 15) as i32;
     let e = ((u & 0x7C00) >> 10) as i32;
@@ -89,38 +84,106 @@ fn decode_half(u: u16) -> f32 {
     }
 }
 
+#[inline]
+fn checked_u8(buf: &[u8], off: usize) -> Result<u8, String> {
+    buf.get(off)
+        .copied()
+        .ok_or_else(|| format!("PAC header truncated reading u8 at offset {off}"))
+}
+
+#[inline]
+fn checked_u16(buf: &[u8], off: usize) -> Result<u16, String> {
+    let slice = buf
+        .get(off..off + 2)
+        .ok_or_else(|| format!("PAC header truncated reading u16 at offset {off}"))?;
+    Ok(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+#[inline]
+fn checked_u32(buf: &[u8], off: usize) -> Result<u32, String> {
+    let slice = buf
+        .get(off..off + 4)
+        .ok_or_else(|| format!("PAC header truncated reading u32 at offset {off}"))?;
+    Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+#[inline]
+fn checked_f32(buf: &[u8], off: usize) -> Result<f32, String> {
+    let slice = buf
+        .get(off..off + 4)
+        .ok_or_else(|| format!("PAC header truncated reading f32 at offset {off}"))?;
+    Ok(f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+#[inline]
+fn checked_skip(buf: &[u8], off: usize, len: usize) -> Result<usize, String> {
+    let next = off
+        .checked_add(len)
+        .ok_or_else(|| "PAC header offset overflow".to_string())?;
+    if next > buf.len() {
+        return Err(format!(
+            "PAC header truncated: need {next} bytes, got {}",
+            buf.len()
+        ));
+    }
+    Ok(next)
+}
+
 fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Vec<u32>), String> {
     if buf.len() < 100 {
         return Err("PAC buffer too short".into());
     }
-    let lod_count = buf[84] as usize;
-    let lod0_offset = read_u32(buf, 85) as usize;
-    let mut p = 85 + lod_count * 8;
-    let sub_count = read_u16(buf, p) as usize;
-    p += 2;
-    let mut subs = Vec::with_capacity(sub_count);
+    let lod_count = checked_u8(buf, 84)? as usize;
+    let lod0_offset = checked_u32(buf, 85)? as usize;
+    if lod0_offset > buf.len() {
+        return Err(format!(
+            "PAC lod0_offset out of bounds: {lod0_offset} > {}",
+            buf.len()
+        ));
+    }
+    let lod_table_bytes = lod_count
+        .checked_mul(8)
+        .ok_or_else(|| "PAC lod table size overflow".to_string())?;
+    let mut p = checked_skip(buf, 85, lod_table_bytes)?;
+    let sub_count = checked_u16(buf, p)? as usize;
+    p = checked_skip(buf, p, 2)?;
+    let mut subs = Vec::with_capacity(sub_count.min(buf.len().saturating_sub(p) / 40 + 1));
     for _ in 0..sub_count {
-        let l1 = buf[p] as usize;
-        p += 1;
-        let name1 = String::from_utf8_lossy(&buf[p..p + l1]).into_owned();
-        p += l1;
-        let l2 = buf[p] as usize;
-        p += 1 + l2 + 3;
+        let l1 = checked_u8(buf, p)? as usize;
+        p = checked_skip(buf, p, 1)?;
+        let name_end = checked_skip(buf, p, l1)?;
+        let name1 = String::from_utf8_lossy(&buf[p..name_end]).into_owned();
+        p = name_end;
+        let l2 = checked_u8(buf, p)? as usize;
+        p = checked_skip(buf, p, 1)?;
+        p = checked_skip(buf, p, l2)?;
+        p = checked_skip(buf, p, 3)?;
         let mut fl = [0.0f32; 8];
         for slot in &mut fl {
-            *slot = read_f32(buf, p);
-            p += 4;
+            *slot = checked_f32(buf, p)?;
+            p = checked_skip(buf, p, 4)?;
         }
-        let sub_lods = buf[p] as usize;
-        p += 1 + 4; // 4-byte lodRemap
+        let sub_lods = checked_u8(buf, p)? as usize;
+        if sub_lods == 0 {
+            return Err("PAC submesh has 0 LOD entries".into());
+        }
+        p = checked_skip(buf, p, 1 + 4)?; // 4-byte lodRemap
+        let v_bytes = sub_lods
+            .checked_mul(2)
+            .ok_or_else(|| "PAC submesh vertex count table overflow".to_string())?;
+        let _ = checked_skip(buf, p, v_bytes)?;
         let mut v_cnts = Vec::with_capacity(sub_lods);
         for _ in 0..sub_lods {
-            v_cnts.push(read_u16(buf, p) as usize);
+            v_cnts.push(checked_u16(buf, p)? as usize);
             p += 2;
         }
+        let i_bytes = sub_lods
+            .checked_mul(4)
+            .ok_or_else(|| "PAC submesh index count table overflow".to_string())?;
+        let _ = checked_skip(buf, p, i_bytes)?;
         let mut i_cnts = Vec::with_capacity(sub_lods);
         for _ in 0..sub_lods {
-            i_cnts.push(read_u32(buf, p) as usize);
+            i_cnts.push(checked_u32(buf, p)? as usize);
             p += 4;
         }
         subs.push(PacSubHeader {
@@ -131,11 +194,15 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
             i0: i_cnts[0],
         });
     }
-    let bone_count = read_u16(buf, p) as usize;
-    p += 2;
+    let bone_count = checked_u16(buf, p)? as usize;
+    p = checked_skip(buf, p, 2)?;
+    let bone_bytes = bone_count
+        .checked_mul(4)
+        .ok_or_else(|| "PAC bone hash table overflow".to_string())?;
+    let _ = checked_skip(buf, p, bone_bytes)?;
     let mut bone_hashes = Vec::with_capacity(bone_count);
     for _ in 0..bone_count {
-        bone_hashes.push(read_u32(buf, p));
+        bone_hashes.push(checked_u32(buf, p)?);
         p += 4;
     }
     Ok((lod0_offset, subs, bone_hashes))
@@ -216,18 +283,34 @@ pub fn extract_and_pack_meshes(
             .map(|h| hash_to_bone_idx.get(h).map(|&i| i as i32).unwrap_or(-1))
             .collect();
 
-        let total_verts: usize = subs.iter().map(|s| s.v0).sum();
-        let total_idx: usize = subs.iter().map(|s| s.i0).sum();
-        let lod0_need = total_verts * 40 + total_idx * 2;
+        let total_verts = subs
+            .iter()
+            .try_fold(0usize, |acc, s| acc.checked_add(s.v0))
+            .ok_or_else(|| format!("PAC vertex count overflow in {pac_name}"))?;
+        let total_idx = subs
+            .iter()
+            .try_fold(0usize, |acc, s| acc.checked_add(s.i0))
+            .ok_or_else(|| format!("PAC index count overflow in {pac_name}"))?;
+        let vert_bytes = total_verts
+            .checked_mul(40)
+            .ok_or_else(|| format!("PAC vertex buffer size overflow in {pac_name}"))?;
+        let idx_bytes = total_idx
+            .checked_mul(2)
+            .ok_or_else(|| format!("PAC index buffer size overflow in {pac_name}"))?;
+        let lod0_need = vert_bytes
+            .checked_add(idx_bytes)
+            .ok_or_else(|| format!("PAC LOD0 buffer size overflow in {pac_name}"))?;
+        let lod0_end = lod0_offset
+            .checked_add(lod0_need)
+            .ok_or_else(|| format!("PAC LOD0 offset overflow in {pac_name}"))?;
 
         let decomp_holder: Vec<u8>;
-        let (lod_buf, mut v_cursor, mut i_cursor): (&[u8], usize, usize) =
-            if lod0_offset + lod0_need > buf.len() {
-                decomp_holder = lz4_block_decompress(&buf[lod0_offset..], lod0_need)?;
-                (&decomp_holder, 0, total_verts * 40)
-            } else {
-                (buf.as_slice(), lod0_offset, lod0_offset + total_verts * 40)
-            };
+        let (lod_buf, mut v_cursor, mut i_cursor): (&[u8], usize, usize) = if lod0_end > buf.len() {
+            decomp_holder = lz4_block_decompress(&buf[lod0_offset..], lod0_need)?;
+            (&decomp_holder, 0, vert_bytes)
+        } else {
+            (buf.as_slice(), lod0_offset, lod0_offset + vert_bytes)
+        };
 
         let mut pos_arr = Vec::new();
         let mut uv_arr = Vec::new();
@@ -347,7 +430,10 @@ pub fn extract_and_pack_meshes(
     // Check outward winding on body torso submesh
     let should_flip = {
         let body = &extracted["body"];
-        let torso = body.submeshes.last().unwrap();
+        let torso = body
+            .submeshes
+            .last()
+            .ok_or_else(|| "Body mesh has no submeshes".to_string())?;
         let sum = compute_signed_volume_sum(
             &body.pos,
             &body.indices[torso.idx_start..torso.idx_start + torso.idx_count],
@@ -406,4 +492,42 @@ pub fn extract_and_pack_meshes(
         eye_left_pos,
         eye_left_uv,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_and_pack_meshes_rejects_truncated_pac_header() {
+        let hashes = HashMap::new();
+
+        // Case 1: lod_count OOB in header
+        let mut bad_lod = vec![0u8; 100];
+        bad_lod[84] = 2;
+        let mut pacs = HashMap::new();
+        pacs.insert("phm_00_nude_00_0001", bad_lod);
+        assert!(extract_and_pack_meshes(&pacs, &hashes).is_err());
+
+        // Case 2: lod0_offset past end of buffer
+        let mut bad_off = vec![0u8; 100];
+        bad_off[84] = 1;
+        bad_off[85..89].copy_from_slice(&500u32.to_le_bytes());
+        let mut pacs2 = HashMap::new();
+        pacs2.insert("phm_00_nude_00_0001", bad_off);
+        assert!(extract_and_pack_meshes(&pacs2, &hashes).is_err());
+
+        // Case 3: valid 0-submesh body mesh returns Err instead of panicking on submeshes.last().unwrap()
+        let mut empty_sub = vec![0u8; 100];
+        empty_sub[84] = 1;
+        empty_sub[85..89].copy_from_slice(&97u32.to_le_bytes());
+        let mut pacs3 = HashMap::new();
+        for &(_, pac_name, _) in MESH_DEFS {
+            pacs3.insert(pac_name, empty_sub.clone());
+        }
+        let err = extract_and_pack_meshes(&pacs3, &hashes)
+            .err()
+            .expect("expected 0-submesh body error");
+        assert!(err.contains("no submeshes"), "unexpected error: {err}");
+    }
 }
