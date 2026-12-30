@@ -159,6 +159,7 @@ impl PamtArchive {
 
         let mut fes = Vec::with_capacity(fc);
         let mut trc = 0usize;
+        let mut total_records = 0usize;
         for _ in 0..fc {
             let start_idx = read_u32(&d09, o + 4)? as usize;
             let count = read_u32(&d09, o + 8)? as usize;
@@ -168,8 +169,16 @@ impl PamtArchive {
             if end_idx > trc {
                 trc = end_idx;
             }
+            total_records = total_records
+                .checked_add(count)
+                .ok_or_else(|| "0.pamt total record count overflow".to_string())?;
             fes.push((start_idx, count));
             o += 16;
+        }
+        if total_records > trc {
+            return Err(format!(
+                "0.pamt overlapping record ranges: total_records={total_records} > trc={trc}"
+            ));
         }
 
         let rs = o;
@@ -264,9 +273,37 @@ impl PamtArchive {
         let paz_path = self.paz_dir.join(format!("{}.paz", entry.paz_idx));
         let mut f = File::open(&paz_path)
             .map_err(|e| format!("Failed to open {}: {}", paz_path.display(), e))?;
+        let paz_len = f
+            .metadata()
+            .map_err(|e| format!("Failed to stat {}: {}", paz_path.display(), e))?
+            .len();
+        let end_off = entry
+            .offset
+            .checked_add(entry.comp_size as u64)
+            .ok_or_else(|| {
+                format!(
+                    "PAZ entry range overflow for {}{}",
+                    entry.fn_name, entry.ext
+                )
+            })?;
+        if end_off > paz_len {
+            return Err(format!(
+                "PAZ entry out of bounds for {}{} in {}: need {end_off}, file len {paz_len}",
+                entry.fn_name,
+                entry.ext,
+                paz_path.display()
+            ));
+        }
         f.seek(SeekFrom::Start(entry.offset))
             .map_err(|e| format!("Seek failed in {}: {}", paz_path.display(), e))?;
-        let mut raw = vec![0u8; entry.comp_size];
+        let mut raw = Vec::new();
+        raw.try_reserve_exact(entry.comp_size).map_err(|e| {
+            format!(
+                "PAZ buffer allocation failed ({} bytes): {e}",
+                entry.comp_size
+            )
+        })?;
+        raw.resize(entry.comp_size, 0);
         f.read_exact(&mut raw).map_err(|e| {
             format!(
                 "Read failed for {}{} in {}: {}",
@@ -303,7 +340,14 @@ impl PamtArchive {
 mod tests {
     use super::*;
 
-    fn write_pamt(tag: &str, data: &[u8]) -> std::path::PathBuf {
+    struct TempPamtDir(std::path::PathBuf);
+    impl Drop for TempPamtDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_pamt(tag: &str, data: &[u8]) -> TempPamtDir {
         let dir = std::env::temp_dir().join(format!(
             "bk_studio_pamt_{tag}_{}_{}",
             std::process::id(),
@@ -312,18 +356,23 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("0009")).unwrap();
         fs::write(dir.join("0009").join("0.pamt"), data).unwrap();
-        dir
+        TempPamtDir(dir)
     }
 
     #[test]
     fn test_pamt_open_rejects_huge_file_count_and_record_overflow() {
-        // 24-byte header: paz_count=0 (at 4), s1=0 (at 12), s2=0 (at 16), fc=0xFFFF_FFFF (at 20)
+        // 28-byte buffer: paz_count=0 (at 4), s1=0 (at 12), s2=0 (at 16), fc=0xFFFF_FFFF (at 20),
+        // pad=0 (at 24..28) so o=28 <= len and 64-bit checked fes_end rejects the table bounds.
         let mut huge_fc = vec![0u8; 28];
         huge_fc[20..24].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
         let d1 = write_pamt("huge_fc", &huge_fc);
-        let res1 = PamtArchive::open(&d1);
-        let _ = fs::remove_dir_all(&d1);
-        assert!(res1.is_err());
+        let err1 = PamtArchive::open(&d1.0)
+            .err()
+            .expect("expected huge fc error");
+        assert!(
+            err1.contains("file entry table out of bounds"),
+            "unexpected error: {err1}"
+        );
 
         // 44-byte buffer: paz_count=0, s1=0, s2=0, fc=1, start_idx=0xFFFF_FFFF, count=1 (trc overflow)
         let mut trc_ovf = vec![0u8; 44];
@@ -331,8 +380,70 @@ mod tests {
         trc_ovf[28 + 4..28 + 8].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
         trc_ovf[28 + 8..28 + 12].copy_from_slice(&1u32.to_le_bytes());
         let d2 = write_pamt("trc_ovf", &trc_ovf);
-        let res2 = PamtArchive::open(&d2);
-        let _ = fs::remove_dir_all(&d2);
-        assert!(res2.is_err());
+        let err2 = PamtArchive::open(&d2.0)
+            .err()
+            .expect("expected trc overflow error");
+        assert!(
+            err2.contains("record range overflow") || err2.contains("record table out of bounds"),
+            "unexpected error: {err2}"
+        );
+
+        // 44-byte buffer: start_idx=100, count=1 fits in usize, exceeds record table bounds
+        let mut rec_oob = vec![0u8; 44];
+        rec_oob[20..24].copy_from_slice(&1u32.to_le_bytes());
+        rec_oob[28 + 4..28 + 8].copy_from_slice(&100u32.to_le_bytes());
+        rec_oob[28 + 8..28 + 12].copy_from_slice(&1u32.to_le_bytes());
+        let d3 = write_pamt("rec_oob", &rec_oob);
+        let err3 = PamtArchive::open(&d3.0)
+            .err()
+            .expect("expected record table OOB error");
+        assert!(
+            err3.contains("record table out of bounds"),
+            "unexpected error: {err3}"
+        );
+    }
+
+    #[test]
+    fn test_pamt_open_rejects_overlapping_record_ranges() {
+        let fc = 1000usize;
+        let trc = 1000usize;
+        let mut buf = vec![0u8; 28 + fc * 16 + trc * 20 + 4];
+        buf[20..24].copy_from_slice(&(fc as u32).to_le_bytes());
+        for i in 0..fc {
+            let e = 28 + i * 16;
+            buf[e + 4..e + 8].copy_from_slice(&0u32.to_le_bytes());
+            buf[e + 8..e + 12].copy_from_slice(&(trc as u32).to_le_bytes());
+        }
+        let d = write_pamt("overlap", &buf);
+        let err = PamtArchive::open(&d.0)
+            .err()
+            .expect("expected overlapping record ranges to be rejected");
+        assert!(
+            err.contains("overlapping record ranges"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn test_pamt_read_entry_rejects_short_paz_before_allocating() {
+        let d = write_pamt("short_paz", b"");
+        fs::write(d.0.join("0009").join("0.paz"), b"tiny").unwrap();
+        let archive = PamtArchive {
+            paz_dir: d.0.join("0009"),
+            entries: vec![],
+            by_fn_ext: HashMap::new(),
+        };
+        let entry = PazEntry {
+            fn_name: "bad".into(),
+            ext: ".pac".into(),
+            paz_idx: 0,
+            offset: 0,
+            comp_size: 0x7FFF_FFFF,
+            decomp_size: 0,
+            enc_mode: 0,
+            comp_mode: 0,
+        };
+        let err = archive.read_entry(&entry).unwrap_err();
+        assert!(err.contains("out of bounds"), "unexpected error: {err}");
     }
 }

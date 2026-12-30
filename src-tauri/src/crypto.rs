@@ -193,7 +193,10 @@ pub fn decrypt_paz_entry(data: &[u8], basename: &str) -> Vec<u8> {
 
 /// Bounds-checked raw LZ4 block decompressor (handles overlapping match copies).
 pub fn lz4_block_decompress(src: &[u8], dst_size: usize) -> Result<Vec<u8>, String> {
-    let mut dst = vec![0u8; dst_size];
+    let mut dst = Vec::new();
+    dst.try_reserve_exact(dst_size)
+        .map_err(|e| format!("LZ4 output allocation failed ({dst_size} bytes): {e}"))?;
+    dst.resize(dst_size, 0);
     let mut s = 0usize;
     let mut d = 0usize;
 

@@ -863,7 +863,12 @@ mod tests {
     #[test]
     fn test_build_skeleton_rejects_short_p03_pabc_without_panicking() {
         let pom = vec![0u8; 161_140];
-        let res = build_skeleton_and_base_pabcs(&[], &[], &pom, &[], &[], &[]);
-        assert!(res.is_err());
+        let err = build_skeleton_and_base_pabcs(&[], &[], &pom, &[], &[], &[])
+            .err()
+            .expect("expected short p03 error");
+        assert!(
+            err.contains("Unexpected vanilla phm_00_nude_01_0003.pabc"),
+            "unexpected error: {err}"
+        );
     }
 }

@@ -139,13 +139,12 @@ pub fn decode_dds(
     }
     let h0 = u32::from_le_bytes([dds_buf[12], dds_buf[13], dds_buf[14], dds_buf[15]]);
     let w0 = u32::from_le_bytes([dds_buf[16], dds_buf[17], dds_buf[18], dds_buf[19]]);
+    if w0 == 0 || h0 == 0 {
+        return Err(format!("Invalid DDS dimensions for {name}: {w0}x{h0}"));
+    }
     let mip_count = u32::from_le_bytes([dds_buf[28], dds_buf[29], dds_buf[30], dds_buf[31]]).max(1);
     let four_cc = String::from_utf8_lossy(&dds_buf[84..88]).into_owned();
-    let header_size = if four_cc == "DX10" {
-        148usize
-    } else {
-        128usize
-    };
+    let header_size = 128usize;
 
     let (block_bytes, format): (usize, &'static str) = match four_cc.as_str() {
         "DXT1" => (8, "RGBA8"),
@@ -164,10 +163,15 @@ pub fn decode_dds(
             .checked_mul(bh0)
             .and_then(|n| n.checked_mul(block_bytes))
             .ok_or_else(|| format!("DDS dimensions overflow for {name}: {w0}x{h0}"))?;
-        let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
         let cap = header_size
             .checked_add(mip0_bytes)
             .ok_or_else(|| format!("DDS buffer size overflow for {name}"))?;
+        if cap > expected_decomp_size {
+            return Err(format!(
+                "DDS mip0 exceeds expected decompressed size for {name}: {cap} > {expected_decomp_size}"
+            ));
+        }
+        let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
         let mut combined = Vec::with_capacity(cap);
         combined.extend_from_slice(&dds_buf[..header_size]);
         combined.extend_from_slice(&mip0_raw);
@@ -352,12 +356,53 @@ mod tests {
 
     #[test]
     fn test_decode_dds_rejects_overflowing_dimensions() {
+        let expect_err = |res: Result<DecodedDds, String>| -> String {
+            res.err().expect("expected Err from decode_dds")
+        };
+
         let dxt5 = fake_dds(b"DXT5", 0xFFFF_FFFF, 0xFFFF_FFFF, 1);
-        assert!(decode_dds(&dxt5, 0, "bad_dxt5.dds", 0).is_err());
-        assert!(decode_dds(&dxt5, 0, "bad_dxt5_lz4.dds", 200).is_err());
+        let e1 = expect_err(decode_dds(&dxt5, 0, "bad_dxt5.dds", 0));
+        assert!(e1.contains("overflow"), "unexpected error: {e1}");
+        let e2 = expect_err(decode_dds(&dxt5, 0, "bad_dxt5_lz4.dds", 200));
+        assert!(
+            e2.contains("overflow") || e2.contains("exceeds expected"),
+            "unexpected error: {e2}"
+        );
 
         let bc5u = fake_dds(b"BC5U", 0xFFFF_FFFF, 0xFFFF_FFFF, 1);
-        assert!(decode_dds(&bc5u, 0, "bad_bc5u.dds", 0).is_err());
-        assert!(decode_dds(&bc5u, 0, "bad_bc5u_lz4.dds", 200).is_err());
+        let e3 = expect_err(decode_dds(&bc5u, 0, "bad_bc5u.dds", 0));
+        assert!(e3.contains("overflow"), "unexpected error: {e3}");
+        let e4 = expect_err(decode_dds(&bc5u, 0, "bad_bc5u_lz4.dds", 200));
+        assert!(
+            e4.contains("overflow") || e4.contains("exceeds expected"),
+            "unexpected error: {e4}"
+        );
+
+        // R2-04: zero dimensions, huge DXT1/DXT5 LZ4 capacity overflow, and DX10 rejection
+        let zero_w = fake_dds(b"DXT5", 0, 4, 2);
+        let ez1 = expect_err(decode_dds(&zero_w, 1, "zero_w.dds", 200));
+        assert!(ez1.contains("Invalid DDS dimensions"), "unexpected: {ez1}");
+
+        let zero_h = fake_dds(b"DXT5", 4, 0, 2);
+        let ez2 = expect_err(decode_dds(&zero_h, 1, "zero_h.dds", 200));
+        assert!(ez2.contains("Invalid DDS dimensions"), "unexpected: {ez2}");
+
+        let huge_dxt1 = fake_dds(b"DXT1", 0xFFFF_FFFF, 0xFFFF_FFFF, 1);
+        let eh1 = expect_err(decode_dds(&huge_dxt1, 0, "huge_dxt1.dds", 200));
+        assert!(
+            eh1.contains("overflow") || eh1.contains("exceeds expected"),
+            "unexpected: {eh1}"
+        );
+
+        let huge_dxt5 = fake_dds(b"DXT5", 0xFFFF_FFFF, 0x7FFF_FFFF, 1);
+        let eh2 = expect_err(decode_dds(&huge_dxt5, 0, "huge_dxt5.dds", 200));
+        assert!(
+            eh2.contains("overflow") || eh2.contains("exceeds expected"),
+            "unexpected: {eh2}"
+        );
+
+        let dx10 = fake_dds(b"DX10", 4, 4, 1);
+        let edx = expect_err(decode_dds(&dx10, 0, "dx10.dds", 0));
+        assert!(edx.contains("Unsupported DDS fourCC"), "unexpected: {edx}");
     }
 }
