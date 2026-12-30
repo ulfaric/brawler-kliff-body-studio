@@ -117,18 +117,6 @@ where
         )
     })?;
 
-    // Invalidate any prior cache_meta.json before overwriting cache files so a
-    // mid-extraction failure never leaves a mixed/corrupt cache marked ready.
-    match fs::remove_file(cache_dir.join("cache_meta.json")) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            return Err(format!(
-                "Failed to invalidate existing cache_meta.json: {e}"
-            ));
-        }
-    }
-
     on_progress(
         5,
         "Indexing archive",
@@ -164,6 +152,19 @@ where
         std::str::from_utf8(&raw_meshparam)
             .map_err(|e| format!("Invalid UTF-8 in meshparam_example_kliff.xml: {e}"))?,
     )?;
+
+    // Invalidate any prior cache_meta.json immediately before the first cache
+    // write so pre-write failures preserve a valid cache, while mid-write
+    // failures never leave a mixed/corrupt cache marked ready.
+    match fs::remove_file(cache_dir.join("cache_meta.json")) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(format!(
+                "Failed to invalidate existing cache_meta.json: {e}"
+            ));
+        }
+    }
 
     fs::write(
         cache_dir.join("phm_00_nude_01_0003_macduff_mp1.prefab"),
@@ -275,6 +276,9 @@ where
     let mut min_z = f32::INFINITY;
     let mut apex_idx = 0usize;
     let eye_verts = packed_meshes.eye_left_pos.len() / 3;
+    if eye_verts == 0 || ew == 0 || eh == 0 {
+        return Err("Eye mesh or texture is empty".into());
+    }
     for i in 0..eye_verts {
         let z = packed_meshes.eye_left_pos[i * 3 + 2];
         if z < min_z {

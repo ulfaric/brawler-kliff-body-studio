@@ -488,13 +488,66 @@ fn test_extract_all_failure_invalidates_existing_v2_cache() {
     }
     let _restore = RestoreWritable(tex_bin_path);
 
-    let res = extract_all(&game_dir, &cache_dir, |_, _, _| {});
+    let err = extract_all(&game_dir, &cache_dir, |_, _, _| {})
+        .expect_err("expected extract_all to fail when textures.bin is read-only");
     assert!(
-        res.is_err(),
-        "expected extract_all to fail when textures.bin is read-only"
+        err.contains("Write textures.bin failed"),
+        "unexpected extract_all failure: {err}"
+    );
+    assert_ne!(
+        fs::read(cache_dir.join("skeleton.json")).unwrap(),
+        b"old-v2-content",
+        "expected skeleton.json to be overwritten before textures.bin failure"
     );
     assert!(
         !is_cache_ready(&cache_dir),
         "cache must not remain marked ready after a failed extract_all"
+    );
+}
+
+#[test]
+fn test_extract_all_preserves_valid_v2_cache_on_pre_write_failure() {
+    let tmp = TempDirGuard(temp_dir("r2_01_preserve_cache"));
+    let game_dir = tmp.0.join("game");
+    let cache_dir = tmp.0.join("cache");
+    fs::create_dir_all(game_dir.join("0009")).unwrap();
+    fs::write(game_dir.join("0009").join("0.pamt"), b"bad-pamt").unwrap();
+    fs::write(game_dir.join("0009").join("0.paz"), b"dummy").unwrap();
+
+    let required = [
+        "skeleton.json",
+        "meshes.bin",
+        "meshes_meta.json",
+        "textures.bin",
+        "textures_meta.json",
+        "meshparam_example_kliff.xml",
+        "phm_00_nude_01_0003_macduff_mp1.prefab",
+        "phm_00_nude_01_0003_base_myurdin.pabc",
+        "phm_00_nude_01_0003_base_kliff.pabc",
+    ];
+    fs::create_dir_all(&cache_dir).unwrap();
+    for rel in required {
+        fs::write(cache_dir.join(rel), b"old-v2-content").unwrap();
+    }
+    let meta = serde_json::json!({
+        "cacheVersion": brawler_kliff_body_studio_lib::settings::CACHE_VERSION,
+        "gamePath": game_dir.to_string_lossy(),
+        "extractedAt": "2026-12-30T00:00:00.000Z"
+    });
+    fs::write(
+        cache_dir.join("cache_meta.json"),
+        serde_json::to_string_pretty(&meta).unwrap(),
+    )
+    .unwrap();
+    assert!(is_cache_ready(&cache_dir));
+
+    let res = extract_all(&game_dir, &cache_dir, |_, _, _| {});
+    assert!(
+        res.is_err(),
+        "expected extract_all to fail on corrupt 0.pamt"
+    );
+    assert!(
+        is_cache_ready(&cache_dir),
+        "valid cache must remain ready when extract_all fails before writing any cache file"
     );
 }
