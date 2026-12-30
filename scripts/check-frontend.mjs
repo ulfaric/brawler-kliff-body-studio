@@ -88,10 +88,11 @@ function tokenizeJs(src) {
     if (tokens.length === 0) return 'block';
     const prev = tokens[tokens.length - 1];
     if (prev.type === 'ident') {
-      if (isDotPunct(tokens[tokens.length - 2])) return 'block';
+      const prev2 = tokens[tokens.length - 2];
+      if (isDotPunct(prev2)) return 'block';
       if (
-        tokens[tokens.length - 2]?.type === 'ident' &&
-        tokens[tokens.length - 2].value === 'extends' &&
+        prev2 && prev2.type === 'ident' &&
+        (prev2.value === 'extends' || prev2.value === 'class') &&
         !isDotPunct(tokens[tokens.length - 3])
       ) {
         return 'block';
@@ -261,6 +262,14 @@ function tokenizeJs(src) {
       const braceKind = braceStack.length > 0 ? braceStack.pop() : 'block';
       tokens.push({ type: 'punct', value: '}', braceKind });
       i++;
+      continue;
+    }
+    // Private identifier (#foo) — single ES2022 lexical token
+    if (ch === '#' && isIdentStart(src[i + 1])) {
+      let j = i + 2;
+      while (j < n && isIdentPart(src[j])) j++;
+      tokens.push({ type: 'private-ident', value: src.slice(i, j) });
+      i = j;
       continue;
     }
     // Identifier / keyword
@@ -685,6 +694,10 @@ function runSelfTest() {
     ['<script>const o = { class: 1, fn() { alert("boom"); } };</script>', 'dialog'],
     ['<script>class A extends (() => { alert("boom"); return Error; })() {}</script>', 'dialog'],
     ['<script>const of = Error; class A extends of {} /"/.test(s); alert("boom")</script>', 'dialog'],
+    ['<script>const s = ""; class of {} /"/.test(s); alert("boom")</script>', 'dialog'],
+    ['<script>class C { #extends; m() { const x = #extends in {} / 2; alert("boom"); const z = 1 / 2; } }</script>', 'dialog'],
+    ['<script>class C { static #of = Error; m() { class A extends C.#of {} /"/.test(s); alert("boom"); } }</script>', 'dialog'],
+    ['<script>class C { #in = 10; m() { const x = this.#in / 2; alert("boom"); const z = 1 / 2; } }</script>', 'dialog'],
     ['<!-- <script> --><button onclick="alert(1)">x</button><script></script>', 'dialog'],
     ["<script>TAURI.core.invoke('fake_cmd')</script>", 'invoke'],
     ["<script>window.__TAURI__.core.invoke('fake_cmd2')</script>", 'invoke'],
@@ -708,6 +721,7 @@ function runSelfTest() {
     '<script>obj?.alert("ok")</script>',
     '<script>obj.window.alert("ok")</script>',
     '<script>function confirm(x) { return x; }</script>',
+    '<script>class C { #alert() {} m() { this.#alert("ok"); } }</script>',
     '<script>if (true) /alert("not_a_call")/.test("a");</script>',
     '<script>// alert("commented")\n/* prompt("block") */</script>',
     '<script>const s = "prompt()"; const t = "invoke(\'fake_cmd\')";</script>',
