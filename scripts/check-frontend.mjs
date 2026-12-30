@@ -78,24 +78,14 @@ function tokenizeJs(src) {
     }
     if (prev.type === 'punct') {
       if (prev.value === ')' && prev.closesCond) return true;
-      if (prev.value === '}' && (prev.braceKind === 'block' || prev.braceKind === 'class')) return true;
+      if (prev.value === '}' && prev.braceKind === 'block') return true;
       return REGEX_PREV_PUNCT.has(prev.value);
-    }
-    return false;
-  }
-
-  function isClassBodyOpen() {
-    for (let k = tokens.length - 1; k >= 0; k--) {
-      const t = tokens[k];
-      if (t.type === 'punct' && (t.value === ';' || t.value === '{' || t.value === '}')) return false;
-      if (t.type === 'ident' && t.value === 'class' && !isDotPunct(tokens[k - 1])) return true;
     }
     return false;
   }
 
   function classifyOpeningBrace() {
     if (tokens.length === 0) return 'block';
-    if (isClassBodyOpen()) return 'class';
     const prev = tokens[tokens.length - 1];
     if (prev.type === 'ident') {
       if (isDotPunct(tokens[tokens.length - 2])) return 'block';
@@ -330,26 +320,9 @@ function isGlobalReceiverChain(tokens, dotIdx) {
 function analyzeJsTokens(tokens) {
   const invokeCmds = new Set();
   const bannedDialogs = [];
-  const braceKinds = [];
 
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    if (tok.type === 'punct' && tok.value === '{') {
-      braceKinds.push(tok.braceKind || 'block');
-      continue;
-    }
-    if (tok.type === 'punct' && tok.value === '}') {
-      braceKinds.pop();
-      continue;
-    }
-    if (tok.type === 'tpl-expr-start') {
-      braceKinds.push('tpl');
-      continue;
-    }
-    if (tok.type === 'tpl-expr-end') {
-      braceKinds.pop();
-      continue;
-    }
 
     // Detect computed global member calls: window["alert"]("x"), window?.["alert"]("x")
     if (
@@ -407,14 +380,6 @@ function analyzeJsTokens(tokens) {
       const prev = tokens[i - 1];
       // Skip function declarations: function alert() {}
       if (prev && prev.type === 'ident' && prev.value === 'function') continue;
-      // Skip shorthand methods ONLY when directly inside an object literal ('expr') or class body ('class').
-      const enclosingKind = braceKinds[braceKinds.length - 1];
-      if (
-        (enclosingKind === 'expr' || enclosingKind === 'class') &&
-        prev && prev.type === 'punct' && (prev.value === '{' || prev.value === ',')
-      ) {
-        continue;
-      }
 
       if (!isDotPunct(prev)) {
         bannedDialogs.push(`${tok.value}(...)`);
@@ -709,6 +674,10 @@ function runSelfTest() {
     ['<script>if (a) { alert("x")\n{ const y = 1; } }</script>', 'dialog'],
     ['<script>if (a) { alert(msg)\n{ const y = 1; } }</script>', 'dialog'],
     ['<script>if (a) { alert()\n{ const y = 1; } }</script>', 'dialog'],
+    ['<script>const o = { a: foo(1, alert("boom")) };</script>', 'dialog'],
+    ['<script>switch (x) { case 1: { alert("boom"); break; } }</script>', 'dialog'],
+    ['<script>const o = { class: 1, fn() { alert("boom"); } };</script>', 'dialog'],
+    ['<script>class A extends (() => { alert("boom"); return Error; })() {}</script>', 'dialog'],
     ['<!-- <script> --><button onclick="alert(1)">x</button><script></script>', 'dialog'],
     ["<script>TAURI.core.invoke('fake_cmd')</script>", 'invoke'],
     ["<script>window.__TAURI__.core.invoke('fake_cmd2')</script>", 'invoke'],
@@ -732,9 +701,6 @@ function runSelfTest() {
     '<script>obj?.alert("ok")</script>',
     '<script>obj.window.alert("ok")</script>',
     '<script>function confirm(x) { return x; }</script>',
-    '<script>const o = { confirm() {} };</script>',
-    '<script>const o = { confirm(msg = "ok") {} };</script>',
-    '<script>const o = { confirm(n = 1) {} };</script>',
     '<script>if (true) /alert("not_a_call")/.test("a");</script>',
     '<script>// alert("commented")\n/* prompt("block") */</script>',
     '<script>const s = "prompt()"; const t = "invoke(\'fake_cmd\')";</script>',
