@@ -79,7 +79,11 @@ fn decode_half(u: u16) -> f32 {
     if e == 0 {
         sign * 2f32.powi(-14) * (f / 1024.0)
     } else if e == 31 {
-        if f != 0.0 { 0.0 } else { sign * 65504.0 }
+        if f != 0.0 {
+            0.0
+        } else {
+            sign * 65504.0
+        }
     } else {
         sign * 2f32.powi(e - 15) * (1.0 + f / 1024.0)
     }
@@ -103,8 +107,8 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
         let l2 = buf[p] as usize;
         p += 1 + l2 + 3;
         let mut fl = [0.0f32; 8];
-        for k in 0..8 {
-            fl[k] = read_f32(buf, p);
+        for slot in &mut fl {
+            *slot = read_f32(buf, p);
             p += 4;
         }
         let sub_lods = buf[p] as usize;
@@ -139,13 +143,21 @@ fn read_pac_header_and_bones(buf: &[u8]) -> Result<(usize, Vec<PacSubHeader>, Ve
 
 fn compute_signed_volume_sum(pos: &[f32], indices: &[u32], cx: f64, cy: f64, cz: f64) -> f64 {
     let mut sum = 0.0f64;
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         let a = t[0] as usize * 3;
         let b = t[1] as usize * 3;
         let c = t[2] as usize * 3;
         let (ax, ay, az) = (pos[a] as f64, pos[a + 1] as f64, pos[a + 2] as f64);
-        let (ux, uy, uz) = (pos[b] as f64 - ax, pos[b + 1] as f64 - ay, pos[b + 2] as f64 - az);
-        let (vx, vy, vz) = (pos[c] as f64 - ax, pos[c + 1] as f64 - ay, pos[c + 2] as f64 - az);
+        let (ux, uy, uz) = (
+            pos[b] as f64 - ax,
+            pos[b + 1] as f64 - ay,
+            pos[b + 2] as f64 - az,
+        );
+        let (vx, vy, vz) = (
+            pos[c] as f64 - ax,
+            pos[c + 1] as f64 - ay,
+            pos[c + 2] as f64 - az,
+        );
         let nx = uy * vz - uz * vy;
         let ny = uz * vx - ux * vz;
         let nz = ux * vy - uy * vx;
@@ -233,9 +245,15 @@ pub fn extract_and_pack_meshes(
                 let start_i = idx_arr.len();
                 for i in 0..s.v0 {
                     let vb = v_cursor + i * 40;
-                    let x = (s.min[0] as f64 + (read_u16(lod_buf, vb) as f64 / 32767.0) * s.ext[0] as f64) as f32;
-                    let y = (s.min[1] as f64 + (read_u16(lod_buf, vb + 2) as f64 / 32767.0) * s.ext[1] as f64) as f32;
-                    let z = (s.min[2] as f64 + (read_u16(lod_buf, vb + 4) as f64 / 32767.0) * s.ext[2] as f64) as f32;
+                    let x = (s.min[0] as f64
+                        + (read_u16(lod_buf, vb) as f64 / 32767.0) * s.ext[0] as f64)
+                        as f32;
+                    let y = (s.min[1] as f64
+                        + (read_u16(lod_buf, vb + 2) as f64 / 32767.0) * s.ext[1] as f64)
+                        as f32;
+                    let z = (s.min[2] as f64
+                        + (read_u16(lod_buf, vb + 4) as f64 / 32767.0) * s.ext[2] as f64)
+                        as f32;
                     pos_arr.extend_from_slice(&[x, y, z]);
 
                     let u = decode_half(read_u16(lod_buf, vb + 8));
@@ -307,7 +325,9 @@ pub fn extract_and_pack_meshes(
         }
 
         if unmapped_verts > 0 {
-            return Err(format!("Mesh {key} has {unmapped_verts} unmapped vertices!"));
+            return Err(format!(
+                "Mesh {key} has {unmapped_verts} unmapped vertices!"
+            ));
         }
 
         extracted.insert(
@@ -339,7 +359,7 @@ pub fn extract_and_pack_meshes(
     };
     if should_flip {
         for m in extracted.values_mut() {
-            for t in m.indices.chunks_exact_mut(3) {
+            for t in m.indices.as_chunks_mut::<3>().0 {
                 t.swap(1, 2);
             }
         }

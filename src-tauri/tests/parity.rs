@@ -29,7 +29,9 @@ fn temp_dir(tag: &str) -> PathBuf {
 #[test]
 fn test_full_extraction_and_byte_exact_mod_parity() {
     let Some(game_dir) = detect_game_path() else {
-        eprintln!("Skipping game-dependent parity test (Crimson Desert not detected on this host).");
+        eprintln!(
+            "Skipping game-dependent parity test (Crimson Desert not detected on this host)."
+        );
         return;
     };
 
@@ -60,29 +62,42 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     assert!(is_cache_ready(&cache_dir));
     assert_eq!(PathBuf::from(&meta.game_path), game_dir);
     for stale in stale_muskan_files {
-        assert!(!cache_dir.join(stale).exists(), "stale v1 file was not removed: {stale}");
+        assert!(
+            !cache_dir.join(stale).exists(),
+            "stale v1 file was not removed: {stale}"
+        );
     }
 
     // Check skeleton stats & strict 87-bone allowlist
     let skel: SkeletonData =
-        serde_json::from_str(&fs::read_to_string(cache_dir.join("skeleton.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(cache_dir.join("skeleton.json")).unwrap())
+            .unwrap();
     assert_eq!(skel.bone_count, 423);
     assert_eq!(skel.pom_bone_count, 411);
     assert_eq!(skel.parent_matches, 423);
     assert_eq!(skel.head_bone_count, 209);
     assert!(!skel.head_variations.contains_key("muskan"));
-    let allow_count = skel.bones.iter().filter(|b| allowed_axes_for_bone(b).is_some()).count();
-    assert_eq!(allow_count, 87, "Expected exactly 87 whitelisted muscle-volume bones");
+    let allow_count = skel
+        .bones
+        .iter()
+        .filter(|b| allowed_axes_for_bone(b).is_some())
+        .count();
+    assert_eq!(
+        allow_count, 87,
+        "Expected exactly 87 whitelisted muscle-volume bones"
+    );
 
     // Check mesh/texture manifest counts (9 native 1_phm meshes, 14 textures, zero Muskan)
     let meshes_meta: Value =
-        serde_json::from_str(&fs::read_to_string(cache_dir.join("meshes_meta.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(cache_dir.join("meshes_meta.json")).unwrap())
+            .unwrap();
     let mesh_map = meshes_meta["meshes"].as_object().unwrap();
     assert_eq!(mesh_map.len(), 9);
     assert!(!mesh_map.contains_key("head_muskan"));
 
     let textures_meta: Value =
-        serde_json::from_str(&fs::read_to_string(cache_dir.join("textures_meta.json")).unwrap()).unwrap();
+        serde_json::from_str(&fs::read_to_string(cache_dir.join("textures_meta.json")).unwrap())
+            .unwrap();
     let tex_map = textures_meta["textures"].as_object().unwrap();
     assert_eq!(tex_map.len(), 14);
     assert!(!tex_map.contains_key("head_muskan"));
@@ -91,8 +106,14 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
     // Check deterministic binary asset sizes (Cache v2: 9 native 1_phm meshes, 14 textures)
     let meshes_len = fs::metadata(cache_dir.join("meshes.bin")).unwrap().len();
     let textures_len = fs::metadata(cache_dir.join("textures.bin")).unwrap().len();
-    assert_eq!(meshes_len, 2_502_936, "Unexpected Cache v2 meshes.bin length");
-    assert_eq!(textures_len, 18_087_936, "Unexpected Cache v2 textures.bin length");
+    assert_eq!(
+        meshes_len, 2_502_936,
+        "Unexpected Cache v2 meshes.bin length"
+    );
+    assert_eq!(
+        textures_len, 18_087_936,
+        "Unexpected Cache v2 textures.bin length"
+    );
 
     // Compare byte-for-byte against optional golden reference studio directory (via env var)
     if let Ok(ref_root_str) = std::env::var("BKS_GOLDEN_STUDIO_DIR") {
@@ -115,8 +136,16 @@ fn test_full_extraction_and_byte_exact_mod_parity() {
                     expected.len()
                 );
                 if actual != expected {
-                    let first_diff = actual.iter().zip(expected.iter()).position(|(a, b)| a != b).unwrap_or(0);
-                    let diff_count = actual.iter().zip(expected.iter()).filter(|(a, b)| a != b).count();
+                    let first_diff = actual
+                        .iter()
+                        .zip(expected.iter())
+                        .position(|(a, b)| a != b)
+                        .unwrap_or(0);
+                    let diff_count = actual
+                        .iter()
+                        .zip(expected.iter())
+                        .filter(|(a, b)| a != b)
+                        .count();
                     panic!(
                         "Byte mismatch on {file}: {diff_count}/{} bytes differ, first at {first_diff} (actual={}, expected={})",
                         actual.len(),
@@ -238,7 +267,9 @@ fn read_mesh_positions(bin: &[u8], meta: &Value) -> Vec<[f32; 3]> {
 
 fn read_mesh_indices(bin: &[u8], meta: &Value) -> Vec<u32> {
     let idx_count = meta["idxCount"].as_u64().expect("missing idxCount") as usize;
-    let offset = meta["indicesOffset"].as_u64().expect("missing indicesOffset") as usize;
+    let offset = meta["indicesOffset"]
+        .as_u64()
+        .expect("missing indicesOffset") as usize;
     let mut out = Vec::with_capacity(idx_count);
     for i in 0..idx_count {
         let base = offset + i * 4;
@@ -255,7 +286,7 @@ fn face_cutout_border_vertices(
     min_y: f32,
 ) -> Vec<usize> {
     let mut edges: HashMap<(WeldKey, WeldKey), (usize, [usize; 2])> = HashMap::new();
-    for tri in indices[idx_start..idx_start + idx_count].chunks_exact(3) {
+    for tri in indices[idx_start..idx_start + idx_count].as_chunks::<3>().0 {
         let [a, b, c] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
         for (u, v) in [(a, b), (b, c), (c, a)] {
             let ku = weld_key(pos[u]);
@@ -314,7 +345,9 @@ fn max_distance_to_mesh_mm(
 #[test]
 fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
     let Some(game_dir) = detect_game_path() else {
-        eprintln!("Skipping game-dependent parity test (Crimson Desert not detected on this host).");
+        eprintln!(
+            "Skipping game-dependent parity test (Crimson Desert not detected on this host)."
+        );
         return;
     };
 
@@ -339,7 +372,8 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
     let idx_start = sub0["idxStart"].as_u64().expect("missing idxStart") as usize;
     let idx_count = sub0["idxCount"].as_u64().expect("missing idxCount") as usize;
 
-    let border_verts = face_cutout_border_vertices(&body_pos, &body_indices, idx_start, idx_count, 1.56);
+    let border_verts =
+        face_cutout_border_vertices(&body_pos, &body_indices, idx_start, idx_count, 1.56);
     assert!(
         !border_verts.is_empty(),
         "expected non-empty body scalp face-cutout border vertices with y > 1.56"
@@ -353,7 +387,10 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
     for key in head_keys {
         let head_pos = read_mesh_positions(&bin, &meshes[key]);
         let max_mm = max_distance_to_mesh_mm(&border_verts, &body_pos, &head_pos);
-        println!("{key}: face-cutout border max distance = {max_mm:.4} mm ({} verts)", border_verts.len());
+        println!(
+            "{key}: face-cutout border max distance = {max_mm:.4} mm ({} verts)",
+            border_verts.len()
+        );
         if max_mm >= 0.5 {
             seam_failures.push(format!("{key} ({max_mm:.4} mm >= 0.5 mm)"));
         }
@@ -382,7 +419,8 @@ fn test_all_supported_heads_have_seamless_face_cutout_and_reject_muskan() {
         "expected generate_single_mod to reject unsupported variant 'muskan'"
     );
     for supported in ["myurdin", "kliff"] {
-        generate_single_mod(&cache_dir, &exports_dir, None, &make_req(supported))
-            .unwrap_or_else(|e| panic!("expected generate_single_mod to accept '{supported}', got: {e}"));
+        generate_single_mod(&cache_dir, &exports_dir, None, &make_req(supported)).unwrap_or_else(
+            |e| panic!("expected generate_single_mod to accept '{supported}', got: {e}"),
+        );
     }
 }

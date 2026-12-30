@@ -53,7 +53,11 @@ pub struct BuiltSkeletonBundle {
 fn round_n(v: f64, decimals: f64) -> f64 {
     let f = 10f64.powf(decimals);
     let r = (v * f).round() / f;
-    if r == 0.0 { 0.0 } else { r }
+    if r == 0.0 {
+        0.0
+    } else {
+        r
+    }
 }
 
 #[inline]
@@ -73,8 +77,8 @@ fn read_u32(buf: &[u8], off: usize) -> u32 {
 
 fn get_mat(buf: &[u8], off: usize) -> [f64; 16] {
     let mut m = [0.0f64; 16];
-    for k in 0..16 {
-        m[k] = read_f32(buf, off + k * 4) as f64;
+    for (k, slot) in m.iter_mut().enumerate() {
+        *slot = read_f32(buf, off + k * 4) as f64;
     }
     m
 }
@@ -144,7 +148,10 @@ fn parse_pabc_map<'a>(buf: &'a [u8]) -> Result<(usize, HashMap<u32, PabcRec<'a>>
     }
     let cnt = read_u32(buf, 16) as usize;
     if 20 + cnt * RECORD_SIZE > buf.len() {
-        return Err(format!("PABC record table truncated: cnt={cnt}, len={}", buf.len()));
+        return Err(format!(
+            "PABC record table truncated: cnt={cnt}, len={}",
+            buf.len()
+        ));
     }
     let mut map = HashMap::with_capacity(cnt);
     for i in 0..cnt {
@@ -218,7 +225,10 @@ pub fn build_skeleton_and_base_pabcs(
     head_kliff_pabc: &[u8],
 ) -> Result<BuiltSkeletonBundle, String> {
     if pom_pabc.len() != 161_140 {
-        return Err(format!("Unexpected pom_00_nude_01_0002.pabc len: {}", pom_pabc.len()));
+        return Err(format!(
+            "Unexpected pom_00_nude_01_0002.pabc len: {}",
+            pom_pabc.len()
+        ));
     }
     if p03_vanilla_pabc.len() != NATIVE_PABC_LEN
         || read_u32(p03_vanilla_pabc, 4) != NATIVE_PABC_VER
@@ -305,7 +315,8 @@ pub fn build_skeleton_and_base_pabcs(
     }
 
     // Topological parents (p < i) with structural-bone tie-breaking
-    let non_structural_re = Regex::new(r"(?i)(_Sub|_Dummy|Muscle|Twist|Chest|Hip|Gluteus)").unwrap();
+    let non_structural_re =
+        Regex::new(r"(?i)(_Sub|_Dummy|Muscle|Twist|Chest|Hip|Gluteus)").unwrap();
     let mut parent_candidates: Vec<Vec<(usize, f64, bool)>> = vec![Vec::new(); base_count];
     let mut parent_matches = 0usize;
 
@@ -338,14 +349,13 @@ pub fn build_skeleton_and_base_pabcs(
         }
         if !cands.is_empty() {
             cands.sort_by(|a, b| {
-                b.2.cmp(&a.2)
-                    .then_with(|| {
-                        if (a.1 - b.1).abs() > 1e-6 {
-                            a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)
-                        } else {
-                            a.0.cmp(&b.0)
-                        }
-                    })
+                b.2.cmp(&a.2).then_with(|| {
+                    if (a.1 - b.1).abs() > 1e-6 {
+                        a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)
+                    } else {
+                        a.0.cmp(&b.0)
+                    }
+                })
             });
             bones[i].parent = cands[0].0 as i32;
             parent_candidates[i] = cands;
@@ -382,13 +392,19 @@ pub fn build_skeleton_and_base_pabcs(
             let mut best_err = 1e9f64;
             for &(p, _, _) in cands {
                 let p_hash = bones[p].hash;
-                let p_sc_pom = pom_map.get(&p_hash).map(|r| r.sc).unwrap_or([1.0, 1.0, 1.0]);
+                let p_sc_pom = pom_map
+                    .get(&p_hash)
+                    .map(|r| r.sc)
+                    .unwrap_or([1.0, 1.0, 1.0]);
                 let mut e = (pom_rec.inv_p[0] - 1.0 / p_sc_pom[0])
                     .abs()
                     .max((pom_rec.inv_p[1] - 1.0 / p_sc_pom[1]).abs())
                     .max((pom_rec.inv_p[2] - 1.0 / p_sc_pom[2]).abs());
                 if let Some(r03) = p03_rec {
-                    let p_sc_03 = p03_map.get(&p_hash).map(|r| r.sc).unwrap_or([1.0, 1.0, 1.0]);
+                    let p_sc_03 = p03_map
+                        .get(&p_hash)
+                        .map(|r| r.sc)
+                        .unwrap_or([1.0, 1.0, 1.0]);
                     e = e
                         .max((r03.inv_p[0] - 1.0 / p_sc_03[0]).abs())
                         .max((r03.inv_p[1] - 1.0 / p_sc_03[1]).abs())
@@ -497,8 +513,8 @@ pub fn build_skeleton_and_base_pabcs(
                     m1_scaled[4 + c] *= sy;
                     m1_scaled[8 + c] *= sz;
                 }
-                for k in 0..16 {
-                    write_f32(&mut out, off + 4 + k * 4, m1_scaled[k] as f32);
+                for (k, &val) in m1_scaled.iter().enumerate() {
+                    write_f32(&mut out, off + 4 + k * 4, val as f32);
                 }
                 let p_sc = sc_out[tp];
                 write_f32(&mut out, off + 184, (1.0 / p_sc[0]) as f32);
@@ -518,7 +534,10 @@ pub fn build_skeleton_and_base_pabcs(
             if !bones[i].is_head_bone || i == head_idx {
                 continue;
             }
-            let mat = h_map.get(&bones[i].hash).map(|r| r.m1).unwrap_or(base_m1_all[i]);
+            let mat = h_map
+                .get(&bones[i].hash)
+                .map(|r| r.m1)
+                .unwrap_or(base_m1_all[i]);
             m.insert(i.to_string(), mat.map(|v| round_n(v, 7.0)));
         }
         m
@@ -621,8 +640,11 @@ pub fn sanitize_bone_scales(
     base_pabc: &[u8],
     raw: &BTreeMap<String, [f64; 3]>,
 ) -> BTreeMap<String, [f64; 3]> {
-    let by_name: HashMap<&str, &BoneEntry> =
-        skeleton.bones.iter().map(|b| (b.name.as_str(), b)).collect();
+    let by_name: HashMap<&str, &BoneEntry> = skeleton
+        .bones
+        .iter()
+        .map(|b| (b.name.as_str(), b))
+        .collect();
     let mut clean: BTreeMap<String, [f64; 3]> = BTreeMap::new();
 
     for (key, val) in raw {
@@ -696,6 +718,8 @@ pub fn sanitize_bone_scales(
     clean
 }
 
+pub type CustomPabcResult = (Vec<u8>, usize, BTreeMap<String, [f64; 3]>);
+
 /// Builds a native `1_phm` single-table `.pabc` (`82,344` B, `ver=0x01000134`, `420` bones)
 /// using SSC 3x3 basis scaling (leaving translation `+52..+60` bit-identical) and
 /// propagating `invParentScale` (`+184..+192`) onto all children of modified muscle bones.
@@ -703,7 +727,7 @@ pub fn build_custom_pabc(
     skeleton: &SkeletonData,
     base_buf: &[u8],
     raw_bone_scales: &BTreeMap<String, [f64; 3]>,
-) -> Result<(Vec<u8>, usize, BTreeMap<String, [f64; 3]>), String> {
+) -> Result<CustomPabcResult, String> {
     if base_buf.len() != NATIVE_PABC_LEN
         || read_u32(base_buf, 4) != NATIVE_PABC_VER
         || read_u32(base_buf, 16) != NATIVE_PABC_COUNT
@@ -729,9 +753,21 @@ pub fn build_custom_pabc(
             let (rx, ry, rz) = (sx / sx0, sy / sy0, sz / sz0);
 
             for c in 0..3 {
-                write_f32(&mut out, p_base + 4 + c * 4, (read_f32(base_buf, p_base + 4 + c * 4) as f64 * rx) as f32);
-                write_f32(&mut out, p_base + 20 + c * 4, (read_f32(base_buf, p_base + 20 + c * 4) as f64 * ry) as f32);
-                write_f32(&mut out, p_base + 36 + c * 4, (read_f32(base_buf, p_base + 36 + c * 4) as f64 * rz) as f32);
+                write_f32(
+                    &mut out,
+                    p_base + 4 + c * 4,
+                    (read_f32(base_buf, p_base + 4 + c * 4) as f64 * rx) as f32,
+                );
+                write_f32(
+                    &mut out,
+                    p_base + 20 + c * 4,
+                    (read_f32(base_buf, p_base + 20 + c * 4) as f64 * ry) as f32,
+                );
+                write_f32(
+                    &mut out,
+                    p_base + 36 + c * 4,
+                    (read_f32(base_buf, p_base + 36 + c * 4) as f64 * rz) as f32,
+                );
             }
             write_f32(&mut out, p_base + 172, sx as f32);
             write_f32(&mut out, p_base + 176, sy as f32);
@@ -783,21 +819,38 @@ mod tests {
         assert_eq!(get_mirror_bone_name("Bip01 Spine2_Sub"), None);
 
         let structural = BoneEntry {
-            idx: 0, pom_idx: 0, p03_idx: 0, hash: 0,
+            idx: 0,
+            pom_idx: 0,
+            p03_idx: 0,
+            hash: 0,
             name: "Bip01 L UpperArm".into(),
-            parent: -1, true_parent: -1, is_head_bone: false,
-            inv_bind_m1: [0.0; 16], brawler_m1: [0.0; 16],
-            brawler_m2: [0.0; 16], brawler_scale: [1.0; 3],
+            parent: -1,
+            true_parent: -1,
+            is_head_bone: false,
+            inv_bind_m1: [0.0; 16],
+            brawler_m1: [0.0; 16],
+            brawler_m2: [0.0; 16],
+            brawler_scale: [1.0; 3],
         };
         assert!(allowed_axes_for_bone(&structural).is_none());
 
-        let chest = BoneEntry { name: "Bip01 L Chest".into(), ..structural.clone() };
+        let chest = BoneEntry {
+            name: "Bip01 L Chest".into(),
+            ..structural.clone()
+        };
         assert_eq!(allowed_axes_for_bone(&chest), Some(&[0, 1, 2][..]));
 
-        let lat = BoneEntry { name: "Bip01 Spine2_Sub".into(), ..structural.clone() };
+        let lat = BoneEntry {
+            name: "Bip01 Spine2_Sub".into(),
+            ..structural.clone()
+        };
         assert_eq!(allowed_axes_for_bone(&lat), Some(&[1, 2][..]));
 
-        let head_bone = BoneEntry { name: "Bip01 L Chest".into(), is_head_bone: true, ..structural };
+        let head_bone = BoneEntry {
+            name: "Bip01 L Chest".into(),
+            is_head_bone: true,
+            ..structural
+        };
         assert!(allowed_axes_for_bone(&head_bone).is_none());
     }
 }

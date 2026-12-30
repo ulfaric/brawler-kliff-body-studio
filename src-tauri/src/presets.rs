@@ -131,8 +131,8 @@ pub fn import_preset_file(
 ) -> Result<PresetData, String> {
     let raw = fs::read_to_string(file_path)
         .map_err(|e| format!("Failed to read preset file {}: {e}", file_path.display()))?;
-    let parsed: PresetData = serde_json::from_str(&raw)
-        .map_err(|e| format!("Invalid preset JSON format: {e}"))?;
+    let parsed: PresetData =
+        serde_json::from_str(&raw).map_err(|e| format!("Invalid preset JSON format: {e}"))?;
     let fallback_name = file_path
         .file_stem()
         .and_then(|s| s.to_str())

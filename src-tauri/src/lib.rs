@@ -126,26 +126,27 @@ fn save_settings(
 }
 
 #[tauri::command]
-async fn extract_game_assets(
-    app: AppHandle,
-    game_path: String,
-) -> Result<CacheMeta, String> {
+async fn extract_game_assets(app: AppHandle, game_path: String) -> Result<CacheMeta, String> {
     let paths = app_paths(&app)?;
     let cache_dir = paths.cache_dir.clone();
     let settings_file = paths.settings_file.clone();
     let app_clone = app.clone();
 
     let meta = tauri::async_runtime::spawn_blocking(move || {
-        extractor::extract_all(Path::new(game_path.trim()), &cache_dir, |percent, stage, detail| {
-            let _ = app_clone.emit(
-                "extraction-progress",
-                ExtractionProgress {
-                    percent,
-                    stage: stage.to_string(),
-                    detail: detail.to_string(),
-                },
-            );
-        })
+        extractor::extract_all(
+            Path::new(game_path.trim()),
+            &cache_dir,
+            |percent, stage, detail| {
+                let _ = app_clone.emit(
+                    "extraction-progress",
+                    ExtractionProgress {
+                        percent,
+                        stage: stage.to_string(),
+                        detail: detail.to_string(),
+                    },
+                );
+            },
+        )
     })
     .await
     .map_err(|e| format!("Extraction task panicked: {e}"))??;
@@ -258,7 +259,8 @@ fn generate_mod_cmd(app: AppHandle, req: GenerateModRequest) -> Result<GenerateM
 fn open_folder_cmd(path: String) -> Result<(), String> {
     let p = Path::new(path.trim());
     if !p.exists() {
-        fs::create_dir_all(p).map_err(|e| format!("Failed to create folder {}: {e}", p.display()))?;
+        fs::create_dir_all(p)
+            .map_err(|e| format!("Failed to create folder {}: {e}", p.display()))?;
     }
     #[cfg(windows)]
     {

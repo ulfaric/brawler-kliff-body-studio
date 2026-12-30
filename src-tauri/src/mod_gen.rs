@@ -97,9 +97,9 @@ pub fn sanitize_mod_name(raw: &str) -> Result<String, String> {
     if collapsed == "." || collapsed == ".." {
         return Err("Invalid Mod Name Prefix.".into());
     }
-    let ok = collapsed.bytes().all(|b| {
-        b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'(' | b')' | b'-')
-    });
+    let ok = collapsed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'(' | b')' | b'-'));
     if !ok {
         return Err(
             "Mod Name Prefix must contain only letters, numbers, spaces, hyphens, underscores, or parentheses."
@@ -226,7 +226,9 @@ pub fn generate_single_mod(
     req: &GenerateModRequest,
 ) -> Result<GenerateModResult, String> {
     if !req.install_to_dmm && !req.export_zip {
-        return Err("Enable at least one output option (Install to DMM and/or Export .zip).".into());
+        return Err(
+            "Enable at least one output option (Install to DMM and/or Export .zip).".into(),
+        );
     }
     let prefix = sanitize_mod_name(&req.mod_prefix)?;
     let spec = variant_spec(&req.variant)?;
@@ -242,8 +244,12 @@ pub fn generate_single_mod(
         .map_err(|e| format!("Failed to read cached skeleton.json: {e}"))?;
     let skeleton: SkeletonData = serde_json::from_str(&skel_str)
         .map_err(|e| format!("Failed to parse cached skeleton.json: {e}"))?;
-    let base_pabc = fs::read(cache_dir.join(spec.base_pabc_file))
-        .map_err(|e| format!("Failed to read cached base .pabc {}: {e}", spec.base_pabc_file))?;
+    let base_pabc = fs::read(cache_dir.join(spec.base_pabc_file)).map_err(|e| {
+        format!(
+            "Failed to read cached base .pabc {}: {e}",
+            spec.base_pabc_file
+        )
+    })?;
     let mp1_prefab = fs::read(cache_dir.join("phm_00_nude_01_0003_macduff_mp1.prefab"))
         .map_err(|e| format!("Failed to read cached mp1 prefab: {e}"))?;
     let patched_meshparam = fs::read(cache_dir.join("meshparam_example_kliff.xml"))
@@ -315,8 +321,12 @@ pub fn generate_single_mod(
         })?;
         let target = mods_root.join(&mod_name);
         if target.exists() {
-            fs::remove_dir_all(&target)
-                .map_err(|e| format!("Failed to clean existing mod folder {}: {e}", target.display()))?;
+            fs::remove_dir_all(&target).map_err(|e| {
+                format!(
+                    "Failed to clean existing mod folder {}: {e}",
+                    target.display()
+                )
+            })?;
         }
         for (rel, data) in &files {
             let fp = target.join(rel);
@@ -336,10 +346,7 @@ pub fn generate_single_mod(
             _ => {
                 fs::create_dir_all(default_exports_dir)
                     .map_err(|e| format!("Failed to create exports dir: {e}"))?;
-                let zip_name = format!(
-                    "{}.zip",
-                    mod_name.replace(" - ", "_").replace(' ', "_")
-                );
+                let zip_name = format!("{}.zip", mod_name.replace(" - ", "_").replace(' ', "_"));
                 default_exports_dir.join(zip_name)
             }
         };

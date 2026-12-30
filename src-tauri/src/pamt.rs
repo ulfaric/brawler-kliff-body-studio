@@ -59,7 +59,11 @@ fn read_varint(buf: &[u8], mut o: usize) -> Result<(usize, usize), String> {
     Ok((v, o))
 }
 
-fn parse_trie(buf: &[u8], start: usize, size: usize) -> Result<HashMap<usize, (isize, String)>, String> {
+fn parse_trie(
+    buf: &[u8],
+    start: usize,
+    size: usize,
+) -> Result<HashMap<usize, (isize, String)>, String> {
     let mut m = HashMap::new();
     let mut o = start;
     let end = start + size;
@@ -171,7 +175,10 @@ impl PamtArchive {
                 let fn_name = build_trie_str(&f2, fn_ref);
 
                 let idx = entries.len();
-                by_fn_ext.insert((fn_name.to_ascii_lowercase(), ext.to_ascii_lowercase()), idx);
+                by_fn_ext.insert(
+                    (fn_name.to_ascii_lowercase(), ext.to_ascii_lowercase()),
+                    idx,
+                );
                 entries.push(PazEntry {
                     fn_name,
                     ext,
@@ -197,11 +204,16 @@ impl PamtArchive {
     }
 
     pub fn get(&self, name_no_ext: &str, ext_with_dot: &str) -> Result<&PazEntry, String> {
-        let key = (name_no_ext.to_ascii_lowercase(), ext_with_dot.to_ascii_lowercase());
+        let key = (
+            name_no_ext.to_ascii_lowercase(),
+            ext_with_dot.to_ascii_lowercase(),
+        );
         self.by_fn_ext
             .get(&key)
             .map(|&i| &self.entries[i])
-            .ok_or_else(|| format!("Missing required entry in 0009/0.pamt: {name_no_ext}{ext_with_dot}"))
+            .ok_or_else(|| {
+                format!("Missing required entry in 0009/0.pamt: {name_no_ext}{ext_with_dot}")
+            })
     }
 
     pub fn read_entry(&self, entry: &PazEntry) -> Result<Vec<u8>, String> {

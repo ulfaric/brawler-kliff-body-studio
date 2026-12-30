@@ -30,17 +30,17 @@ fn decode_bc4_block(buf: &[u8], off: usize, out_vals: &mut [u8; 8]) {
     out_vals[0] = a0 as u8;
     out_vals[1] = a1 as u8;
     if a0 > a1 {
-        out_vals[2] = ((6 * a0 + 1 * a1) as f64 / 7.0).round() as u8;
+        out_vals[2] = ((6 * a0 + a1) as f64 / 7.0).round() as u8;
         out_vals[3] = ((5 * a0 + 2 * a1) as f64 / 7.0).round() as u8;
         out_vals[4] = ((4 * a0 + 3 * a1) as f64 / 7.0).round() as u8;
         out_vals[5] = ((3 * a0 + 4 * a1) as f64 / 7.0).round() as u8;
         out_vals[6] = ((2 * a0 + 5 * a1) as f64 / 7.0).round() as u8;
-        out_vals[7] = ((1 * a0 + 6 * a1) as f64 / 7.0).round() as u8;
+        out_vals[7] = ((a0 + 6 * a1) as f64 / 7.0).round() as u8;
     } else {
-        out_vals[2] = ((4 * a0 + 1 * a1) as f64 / 5.0).round() as u8;
+        out_vals[2] = ((4 * a0 + a1) as f64 / 5.0).round() as u8;
         out_vals[3] = ((3 * a0 + 2 * a1) as f64 / 5.0).round() as u8;
         out_vals[4] = ((2 * a0 + 3 * a1) as f64 / 5.0).round() as u8;
-        out_vals[5] = ((1 * a0 + 4 * a1) as f64 / 5.0).round() as u8;
+        out_vals[5] = ((a0 + 4 * a1) as f64 / 5.0).round() as u8;
         out_vals[6] = 0;
         out_vals[7] = 255;
     }
@@ -50,15 +50,15 @@ fn decode_bc4_block(buf: &[u8], off: usize, out_vals: &mut [u8; 8]) {
 fn read_bc4_indices(buf: &[u8], off: usize, out_idx: &mut [usize; 16]) {
     let mut lo = u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]]);
     let mut hi = u16::from_le_bytes([buf[off + 4], buf[off + 5]]);
-    for i in 0..16 {
+    for (i, slot) in out_idx.iter_mut().enumerate() {
         if i < 10 {
-            out_idx[i] = (lo & 7) as usize;
+            *slot = (lo & 7) as usize;
             lo >>= 3;
         } else if i == 10 {
-            out_idx[i] = ((lo & 3) | (((hi & 1) as u32) << 2)) as usize & 7;
+            *slot = ((lo & 3) | (((hi & 1) as u32) << 2)) as usize & 7;
             hi >>= 1;
         } else {
-            out_idx[i] = (hi & 7) as usize;
+            *slot = (hi & 7) as usize;
             hi >>= 3;
         }
     }
@@ -141,7 +141,11 @@ pub fn decode_dds(
     let w0 = u32::from_le_bytes([dds_buf[16], dds_buf[17], dds_buf[18], dds_buf[19]]);
     let mip_count = u32::from_le_bytes([dds_buf[28], dds_buf[29], dds_buf[30], dds_buf[31]]).max(1);
     let four_cc = String::from_utf8_lossy(&dds_buf[84..88]).into_owned();
-    let header_size = if four_cc == "DX10" { 148usize } else { 128usize };
+    let header_size = if four_cc == "DX10" {
+        148usize
+    } else {
+        128usize
+    };
 
     let (block_bytes, format): (usize, &'static str) = match four_cc.as_str() {
         "DXT1" => (8, "RGBA8"),
@@ -154,8 +158,8 @@ pub fn decode_dds(
     let mut need_downsample = 0u32;
     let owned_src: Vec<u8>;
     let src_buf: &[u8] = if expected_decomp_size > 0 && dds_buf.len() < expected_decomp_size {
-        let bw0 = ((w0 as usize) + 3) / 4;
-        let bh0 = ((h0 as usize) + 3) / 4;
+        let bw0 = (w0 as usize).div_ceil(4);
+        let bh0 = (h0 as usize).div_ceil(4);
         let mip0_bytes = bw0.max(1) * bh0.max(1) * block_bytes;
         let mip0_raw = lz4_block_decompress(&dds_buf[header_size..], mip0_bytes)?;
         let mut combined = Vec::with_capacity(header_size + mip0_bytes);
@@ -173,15 +177,15 @@ pub fn decode_dds(
     let mut w = w0;
     let mut h = h0;
     for _ in 0..use_mip {
-        let bw = (((w as usize) + 3) / 4).max(1);
-        let bh = (((h as usize) + 3) / 4).max(1);
+        let bw = (w as usize).div_ceil(4).max(1);
+        let bh = (h as usize).div_ceil(4).max(1);
         data_off += bw * bh * block_bytes;
         w = (w >> 1).max(1);
         h = (h >> 1).max(1);
     }
 
-    let bw = (((w as usize) + 3) / 4).max(1);
-    let bh = (((h as usize) + 3) / 4).max(1);
+    let bw = (w as usize).div_ceil(4).max(1);
+    let bh = (h as usize).div_ceil(4).max(1);
     let expected_size = bw * bh * block_bytes;
     if data_off + expected_size > src_buf.len() {
         return Err(format!(
@@ -212,7 +216,14 @@ pub fn decode_dds(
                 } else {
                     b_off
                 };
-                decode_bc1_color_block(src_buf, col_off, &mut c_r, &mut c_g, &mut c_b, !has_bc3_alpha);
+                decode_bc1_color_block(
+                    src_buf,
+                    col_off,
+                    &mut c_r,
+                    &mut c_g,
+                    &mut c_b,
+                    !has_bc3_alpha,
+                );
                 let lut_bits = u32::from_le_bytes([
                     src_buf[col_off + 4],
                     src_buf[col_off + 5],

@@ -4,15 +4,32 @@
 /// Jenkins lookup3 `hashlittle` (exact match to extract_assets.js).
 pub fn hashlittle(data: &[u8], initval: u32) -> u32 {
     let mut len = data.len();
-    let mut a = 0xDEAD_BEEFu32.wrapping_add(len as u32).wrapping_add(initval);
+    let mut a = 0xDEAD_BEEFu32
+        .wrapping_add(len as u32)
+        .wrapping_add(initval);
     let mut b = a;
     let mut c = a;
     let mut o = 0usize;
 
     while len > 12 {
-        a = a.wrapping_add(u32::from_le_bytes([data[o], data[o + 1], data[o + 2], data[o + 3]]));
-        b = b.wrapping_add(u32::from_le_bytes([data[o + 4], data[o + 5], data[o + 6], data[o + 7]]));
-        c = c.wrapping_add(u32::from_le_bytes([data[o + 8], data[o + 9], data[o + 10], data[o + 11]]));
+        a = a.wrapping_add(u32::from_le_bytes([
+            data[o],
+            data[o + 1],
+            data[o + 2],
+            data[o + 3],
+        ]));
+        b = b.wrapping_add(u32::from_le_bytes([
+            data[o + 4],
+            data[o + 5],
+            data[o + 6],
+            data[o + 7],
+        ]));
+        c = c.wrapping_add(u32::from_le_bytes([
+            data[o + 8],
+            data[o + 9],
+            data[o + 10],
+            data[o + 11],
+        ]));
 
         a = a.wrapping_sub(c);
         a ^= c.rotate_left(4);
@@ -226,7 +243,10 @@ pub fn lz4_block_decompress(src: &[u8], dst_size: usize) -> Result<Vec<u8>, Stri
         let offset = u16::from_le_bytes([src[s], src[s + 1]]) as usize;
         s += 2;
         if offset == 0 || offset > d {
-            return Err(format!("LZ4 invalid match offset {} at dst pos {}", offset, d));
+            return Err(format!(
+                "LZ4 invalid match offset {} at dst pos {}",
+                offset, d
+            ));
         }
 
         let mut match_len = ((token & 0x0F) as usize) + 4;
@@ -246,11 +266,9 @@ pub fn lz4_block_decompress(src: &[u8], dst_size: usize) -> Result<Vec<u8>, Stri
         if d + match_len > dst_size {
             match_len = dst_size - d;
         }
-        let mut m = d - offset;
-        for _ in 0..match_len {
+        for m in (d - offset..).take(match_len) {
             dst[d] = dst[m];
             d += 1;
-            m += 1;
         }
     }
 

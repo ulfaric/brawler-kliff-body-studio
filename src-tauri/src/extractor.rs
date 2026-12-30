@@ -59,8 +59,12 @@ const DDS_DEFS: &[(&str, &str, u32)] = &[
 /// and `<ParamDesc Index="1" UIKey="Head">` while leaving `Index="2..6"` untouched.
 pub fn patch_meshparam_example_kliff(raw_xml: &str) -> Result<String, String> {
     let re_ms = Regex::new(r"<MeshSet\b").unwrap();
-    let re_idx0 = Regex::new(r#"(?s)(<ParamDesc\s+Index="0"\s+UIKey="Body"[^>]*>).*?(</ParamDesc>)"#).unwrap();
-    let re_idx1 = Regex::new(r#"(?s)(<ParamDesc\s+Index="1"\s+UIKey="Head"[^>]*>).*?(</ParamDesc>)"#).unwrap();
+    let re_idx0 =
+        Regex::new(r#"(?s)(<ParamDesc\s+Index="0"\s+UIKey="Body"[^>]*>).*?(</ParamDesc>)"#)
+            .unwrap();
+    let re_idx1 =
+        Regex::new(r#"(?s)(<ParamDesc\s+Index="1"\s+UIKey="Head"[^>]*>).*?(</ParamDesc>)"#)
+            .unwrap();
 
     let orig_count = re_ms.find_iter(raw_xml).count();
     let step1 = re_idx0.replace(raw_xml, "$1\r\n\t$2");
@@ -106,16 +110,27 @@ where
     F: FnMut(u8, &str, &str),
 {
     let game_dir = validate_game_dir(raw_game_dir)?;
-    fs::create_dir_all(cache_dir)
-        .map_err(|e| format!("Failed to create cache directory {}: {e}", cache_dir.display()))?;
+    fs::create_dir_all(cache_dir).map_err(|e| {
+        format!(
+            "Failed to create cache directory {}: {e}",
+            cache_dir.display()
+        )
+    })?;
 
-    on_progress(5, "Indexing archive", "Parsing Crimson Desert 0009/0.pamt...");
+    on_progress(
+        5,
+        "Indexing archive",
+        "Parsing Crimson Desert 0009/0.pamt...",
+    );
     let archive = PamtArchive::open(&game_dir)?;
 
     on_progress(
         15,
         "Reading skeleton & templates",
-        &format!("Indexed {} archive entries; loading .pab/.pabc/.prefab/.xml...", archive.entry_count()),
+        &format!(
+            "Indexed {} archive entries; loading .pab/.pabc/.prefab/.xml...",
+            archive.entry_count()
+        ),
     );
     let (pab_buf, _) = archive.read("phm_01", ".pab")?;
     let (base_pabc, _) = archive.read("phm_00_nude_00_0001", ".pabc")?;
@@ -127,17 +142,27 @@ where
     let (pf0103mac, _) = archive.read("phm_00_nude_01_0003_macduff", ".prefab")?;
     let (raw_meshparam, _) = archive.read("meshparam_example_kliff", ".xml")?;
 
-    on_progress(30, "Patching templates", "Building prefab and Barber-preserving XML templates...");
+    on_progress(
+        30,
+        "Patching templates",
+        "Building prefab and Barber-preserving XML templates...",
+    );
     let mp1_prefab = build_mp1_prefab(&pf0102, &pf0103mac)?;
     let patched_meshparam = patch_meshparam_example_kliff(
         std::str::from_utf8(&raw_meshparam)
             .map_err(|e| format!("Invalid UTF-8 in meshparam_example_kliff.xml: {e}"))?,
     )?;
 
-    fs::write(cache_dir.join("phm_00_nude_01_0003_macduff_mp1.prefab"), &mp1_prefab)
-        .map_err(|e| format!("Write prefab failed: {e}"))?;
-    fs::write(cache_dir.join("meshparam_example_kliff.xml"), patched_meshparam.as_bytes())
-        .map_err(|e| format!("Write meshparam failed: {e}"))?;
+    fs::write(
+        cache_dir.join("phm_00_nude_01_0003_macduff_mp1.prefab"),
+        &mp1_prefab,
+    )
+    .map_err(|e| format!("Write prefab failed: {e}"))?;
+    fs::write(
+        cache_dir.join("meshparam_example_kliff.xml"),
+        patched_meshparam.as_bytes(),
+    )
+    .map_err(|e| format!("Write meshparam failed: {e}"))?;
 
     // Remove stale v1 Muskan cache files when re-extracting
     for stale in [
@@ -148,7 +173,11 @@ where
         let _ = fs::remove_file(cache_dir.join(stale));
     }
 
-    on_progress(45, "Building 423-bone rig", "Resolving parent hierarchy and 2 native 1_phm templates...");
+    on_progress(
+        45,
+        "Building 423-bone rig",
+        "Resolving parent hierarchy and 2 native 1_phm templates...",
+    );
     let skel_bundle = build_skeleton_and_base_pabcs(
         &pab_buf,
         &base_pabc,
@@ -157,16 +186,26 @@ where
         &head_myu_pabc,
         &head_kli_pabc,
     )?;
-    fs::write(cache_dir.join("phm_00_nude_01_0003_base_myurdin.pabc"), &skel_bundle.base_pabc_myurdin)
-        .map_err(|e| format!("Write myurdin base pabc failed: {e}"))?;
-    fs::write(cache_dir.join("phm_00_nude_01_0003_base_kliff.pabc"), &skel_bundle.base_pabc_kliff)
-        .map_err(|e| format!("Write kliff base pabc failed: {e}"))?;
+    fs::write(
+        cache_dir.join("phm_00_nude_01_0003_base_myurdin.pabc"),
+        &skel_bundle.base_pabc_myurdin,
+    )
+    .map_err(|e| format!("Write myurdin base pabc failed: {e}"))?;
+    fs::write(
+        cache_dir.join("phm_00_nude_01_0003_base_kliff.pabc"),
+        &skel_bundle.base_pabc_kliff,
+    )
+    .map_err(|e| format!("Write kliff base pabc failed: {e}"))?;
     let skel_json = serde_json::to_string(&skel_bundle.skeleton)
         .map_err(|e| format!("Serialize skeleton.json failed: {e}"))?;
     fs::write(cache_dir.join("skeleton.json"), skel_json.as_bytes())
         .map_err(|e| format!("Write skeleton.json failed: {e}"))?;
 
-    on_progress(58, "Extracting 3D meshes", "Reading 9 native 1_phm character, head, eye, tooth & eyebrow .pac meshes...");
+    on_progress(
+        58,
+        "Extracting 3D meshes",
+        "Reading 9 native 1_phm character, head, eye, tooth & eyebrow .pac meshes...",
+    );
     let mut pac_buffers: HashMap<&str, Vec<u8>> = HashMap::new();
     for &(_, pac_name, _) in MESH_DEFS {
         let (b, _) = archive.read(pac_name, ".pac")?;
@@ -177,8 +216,11 @@ where
         .map_err(|e| format!("Write meshes.bin failed: {e}"))?;
     let meshes_meta_json = serde_json::to_string_pretty(&packed_meshes.meta)
         .map_err(|e| format!("Serialize meshes_meta.json failed: {e}"))?;
-    fs::write(cache_dir.join("meshes_meta.json"), meshes_meta_json.as_bytes())
-        .map_err(|e| format!("Write meshes_meta.json failed: {e}"))?;
+    fs::write(
+        cache_dir.join("meshes_meta.json"),
+        meshes_meta_json.as_bytes(),
+    )
+    .map_err(|e| format!("Write meshes_meta.json failed: {e}"))?;
 
     let mut tex_bin = Vec::with_capacity(22_000_000);
     let mut tex_meta_map = BTreeMap::new();
@@ -189,7 +231,11 @@ where
         on_progress(
             pct,
             "Decoding textures",
-            &format!("Decoding {file_no_ext}.dds ({}/{})...", i + 1, DDS_DEFS.len()),
+            &format!(
+                "Decoding {file_no_ext}.dds ({}/{})...",
+                i + 1,
+                DDS_DEFS.len()
+            ),
         );
         let (raw, expected_decomp) = archive.read(file_no_ext, ".dds")?;
         let dec = decode_dds(&raw, mip, &format!("{file_no_ext}.dds"), expected_decomp)?;
@@ -253,8 +299,11 @@ where
         .map_err(|e| format!("Write textures.bin failed: {e}"))?;
     let tex_meta_json = serde_json::to_string_pretty(&textures_meta)
         .map_err(|e| format!("Serialize textures_meta.json failed: {e}"))?;
-    fs::write(cache_dir.join("textures_meta.json"), tex_meta_json.as_bytes())
-        .map_err(|e| format!("Write textures_meta.json failed: {e}"))?;
+    fs::write(
+        cache_dir.join("textures_meta.json"),
+        tex_meta_json.as_bytes(),
+    )
+    .map_err(|e| format!("Write textures_meta.json failed: {e}"))?;
 
     // Write cache_meta.json LAST so partial/interrupted extractions are never marked ready
     let meta = CacheMeta {
